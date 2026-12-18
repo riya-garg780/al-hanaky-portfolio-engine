@@ -1,0 +1,10 @@
+.env
+**/__pycache__/
+**/.pytest_cache/
+backend/var/
+frontend/node_modules/
+frontend/.next/
+frontend/tsconfig.tsbuildinfo
+frontend/e2e/shots/
+dump.rdb
+*.zip

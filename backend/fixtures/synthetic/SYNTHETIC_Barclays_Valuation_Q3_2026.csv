@@ -1,0 +1,31 @@
+Barclays Wealth - Valuation Report
+SYNTHETIC TEST DATA - NOT A REAL STATEMENT - FOR DEVELOPMENT ONLY
+Account Holder:,Synthetic Family Office Alpha
+Account No:,BARC-55120
+Period:,2026-07-01 to 2026-09-30
+Valuation Currency:,SAR
+
+Summary,Amount
+Opening Balance,"37,500,000.00"
+Deposits,"2,000,000.00"
+Withdrawals,0.00
+Dividend Income,"310,000.00"
+Coupon Income,"265,500.00"
+Realized P&L,"95,000.00"
+Capital Appreciation,"602,250.00"
+Portfolio Management Fees,"(61,400.00)"
+Closing Balance,"40,616,350.00"
+Net Performance,2.89%
+Benchmark Performance,1.40%
+
+Instrument,ISIN,Asset Category,Region,Currency,Nominal,Price,Valuation,Unrealised P&L
+Synthetic Saudi Petrochem Co,SASYN0000218,Equities,Saudi Arabia,SAR,"24,021",236.7216,"5,686,289.00","787,144.97"
+Synthetic Saudi National Bank,SASYN0000226,Equities,Saudi Arabia,SAR,"15,978",330.4622,"5,280,125.50","332,422.58"
+Synthetic Riyadh Telecom,SASYN0000234,Equities,Saudi Arabia,SAR,"13,655",267.7021,"3,655,471.50","609,862.71"
+Synthetic UAE Logistics PJSC,AESYN0000242,Equities,United Arab Emirates,SAR,"6,670",365.3645,"2,436,981.00","42,981.31"
+Synthetic Global Tech Corp,USSYN0000018,Equities,United States,SAR,"7,587",267.6707,"2,030,817.50","333,001.46"
+Synthetic KSA Sukuk 4.8% 2030,SASYN0000259,Fixed Income,Saudi Arabia,SAR,"9,023,121",99.0300,"8,935,597.00","1,797,737.05"
+Synthetic GCC Corp Sukuk 5.5% 2028,XSSYN0000269,Fixed Income,GCC,SAR,"5,727,527",99.2800,"5,686,289.00","510,235.81"
+Synthetic Riyadh Office REIT,SASYN0000275,Real Estate,Saudi Arabia,SAR,"7,511",378.5308,"2,843,144.50","363,699.71"
+SAR Cash & Murabaha Deposits,XSSYNCASH029,Cash,Saudi Arabia,SAR,"4,061,635",1.0000,"4,061,635.00",0.00
+Total,,,,,,,"40,616,350.00",
