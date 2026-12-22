@@ -8,3 +8,4 @@ frontend/tsconfig.tsbuildinfo
 frontend/e2e/shots/
 dump.rdb
 *.zip
+start.log
