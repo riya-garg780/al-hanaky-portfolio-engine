@@ -12,6 +12,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title="Dashboard" subtitle="Reporting activity across the clients you can access." />
+      <GettingStarted />
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
         <Stat label="Clients" value={d.total_clients} />
         <Stat label="Portfolios" value={d.total_portfolios} />
@@ -54,5 +55,26 @@ export default function Dashboard() {
         </Card>
       </div>
     </>
+  );
+}
+
+const STEPS: [string, string, string][] = [
+  ["/upload", "1. Upload reports", "Pick the client and a reporting package (one per period), then upload the bank statements (PDF, Excel, CSV, scans)."],
+  ["/review", "2. Review & approve data", "Check each extracted figure against the source, approve or correct it, resolve issues, and advance the package to Reconciliation Completed."],
+  ["/compare", "3. Analyse", "Compare portfolios, choose and analyse benchmarks, and ask questions in AI Investment Insights."],
+  ["/presentations", "4. Produce outputs", "Fill the client's Excel template and generate the PowerPoint, PDF and analysis workbook."],
+  ["/reports", "5. Approve & publish", "The analyst approves the package, a reviewer publishes it, and the files appear in Reports & Downloads."],
+];
+
+function GettingStarted() {
+  return (
+    <div className="grid md:grid-cols-5 gap-2 mb-5">
+      {STEPS.map(([href, title, text]) => (
+        <Link key={href} href={href} className="rounded-lg border border-gray-200 bg-white px-3 py-2 hover:border-[var(--brand)]">
+          <div className="text-sm font-semibold text-[var(--brand)]">{title}</div>
+          <div className="text-xs text-gray-600 mt-1">{text}</div>
+        </Link>
+      ))}
+    </div>
   );
 }

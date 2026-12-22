@@ -31,6 +31,7 @@ function Review() {
         {clientId && <PackagePicker clientId={clientId} value={pkgId} onChange={(v) => { setPkgId(v); setReportId(null); }} />}
       </div>
       <SyntheticBanner show={synthetic} />
+      {clientId && !pkgId && <ClientUploads clientId={clientId} onOpen={(r) => { if (r.package_id) setPkgId(r.package_id); setReportId(r.id); }} />}
       {pkg.data && <Workflow pkg={pkg.data} reload={pkg.reload} />}
       {pkg.data && (
         <Card title="Reports in this package" className="mb-4">
@@ -257,6 +258,23 @@ function Exceptions({ pkgId, reportId, onChange }: { pkgId: number; reportId: nu
             </div>) },
         ]} />
       )}
+    </Card>
+  );
+}
+
+function ClientUploads({ clientId, onOpen }: { clientId: number; onOpen: (r: Json) => void }) {
+  const { data } = useFetch<Json[]>("/reports", { client_id: clientId, limit: 50 });
+  return (
+    <Card title="Recent uploads for this client" className="mb-4">
+      <p className="text-xs text-gray-500 mb-2">Choose a reporting package above to see its workflow, or open any upload below. Values must be approved here before they can be used in analysis, Excel and presentations.</p>
+      <Table rows={data} empty="Nothing uploaded yet — start on the Report Upload page." cols={[
+        { key: "filename", label: "File", render: (r) => <button className="text-left text-[var(--brand)] hover:underline" onClick={() => onOpen(r)}>{r.filename}</button> },
+        { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
+        { key: "package_id", label: "Package", render: (r) => r.package_id ? `#${r.package_id}` : <Badge tone="warning">no package</Badge> },
+        { key: "manager_name", label: "Manager" },
+        { key: "value_counts", label: "Values", render: (r) => Object.entries(r.value_counts || {}).map(([k, v]) => `${v} ${k}`).join(" · ") || "—" },
+        { key: "error", label: "Problem", render: (r) => <span className="text-xs text-red-800">{r.error || ""}</span> },
+      ]} />
     </Card>
   );
 }

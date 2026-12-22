@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Json } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
@@ -31,7 +31,7 @@ export default function Upload() {
     files.forEach((f) => fd.append("files", f));
     setResults(await api.form("/reports/upload", fd));
     setFiles([]);
-  }, "Upload complete — files are processed in the background; refresh the review page for status.");
+  }, "Files received. Extraction is running — progress is shown below.");
 
   if (!can("upload")) return (
     <>
@@ -43,6 +43,7 @@ export default function Upload() {
     <>
       <PageHeader title="Report Upload" subtitle="Upload bank and manager reports (PDF, scanned PDF, Excel, CSV, images). The original file is stored encrypted and never modified; identical files are detected as duplicates." />
       <Msg msg={msg} />
+      <HowItWorks />
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title="1. Client and reporting package">
           <div className="space-y-3">
@@ -80,21 +81,68 @@ export default function Upload() {
                 <li key={i} className="flex justify-between"><span>{f.name} <span className="text-gray-400">({(f.size / 1024).toFixed(0)} KB)</span></span>
                   <button className="text-xs text-red-700" onClick={() => setFiles(files.filter((_, j) => j !== i))}>remove</button></li>))}</ul>
             )}
-            <Button disabled={busy || !clientId || files.length === 0} onClick={upload}>{busy ? "Uploading…" : `Upload ${files.length || ""} file(s)`}</Button>
+            {clientId && !pkgId && <p className="text-xs text-amber-800">▲ Choose or create a reporting package first (step 1). Reports are reviewed and approved per package.</p>}
+            <Button disabled={busy || !clientId || !pkgId || files.length === 0} onClick={upload}>{busy ? "Uploading…" : `Upload ${files.length || ""} file(s)`}</Button>
           </div>
         </Card>
       </div>
-      {results && (
-        <Card title="Upload results" className="mt-4">
-          <Table rows={results} cols={[
-            { key: "filename", label: "File" },
-            { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
-            { key: "detected", label: "Detected", render: (r) => r.detected ? `${r.detected.manager_code || "?"} · ${r.detected.account_number || "no account"} · ${r.detected.period_start || "?"} → ${r.detected.period_end || r.detected.report_date || "?"} · ${r.detected.currency || "?"}` : r.error || "—" },
-            { key: "open_exceptions", label: "Open exceptions", render: (r) => r.open_exceptions ?? "—" },
-            { key: "a", label: "", render: (r) => r.id && <Link className="text-[var(--brand)] text-xs hover:underline" href={`/review?report=${r.id}${pkgId ? `&package=${pkgId}` : ""}`}>Review →</Link> },
-          ]} />
-        </Card>
-      )}
+      {results && <UploadProgress results={results} pkgId={pkgId} />}
     </>
+  );
+}
+
+const DONE = ["extracted", "committed", "failed", "duplicate", "rejected"];
+
+function HowItWorks() {
+  return (
+    <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+      <b>How it works:</b> 1) pick the client and a reporting package (one per period, e.g. “Q3 2026”) →
+      2) upload the bank reports → 3) the system reads each file (about 5–30 seconds each; scanned files take longer) →
+      4) open <b>Review</b> to check every extracted figure against the source, then approve it →
+      5) use the approved data in Excel Automation, Portfolio Comparison, Benchmarks, Insights and PowerPoint.
+    </div>
+  );
+}
+
+function describe(r: Json, waited: number): { tone: string; text: string } {
+  if (r.status === "rejected") return { tone: "critical", text: r.error || "File rejected" };
+  if (r.status === "duplicate") return { tone: "warning", text: r.error || "Identical file was already uploaded" };
+  if (r.status === "failed") return { tone: "critical", text: `Could not read this file: ${r.error || "unknown error"}` };
+  if (r.status === "uploaded") return waited > 45
+    ? { tone: "warning", text: "Still waiting for the background worker to pick this file up. If this does not change within a minute, the worker service is not running (in a terminal: docker compose ps worker)." }
+    : { tone: "info", text: "Queued — waiting for the background worker…" };
+  if (r.status === "processing") return { tone: "info", text: "Reading the document and extracting figures…" };
+  const vc = r.value_counts || {};
+  const total = Object.values(vc).reduce((a: number, b) => a + Number(b), 0);
+  const who = [r.manager_name || "manager not recognised", r.portfolio_name ? `portfolio ${r.portfolio_name}` : "portfolio not matched — assign it in Review",
+    r.period_end ? `period to ${r.period_end}` : null, r.currency].filter(Boolean).join(" · ");
+  if (!total) return { tone: "warning", text: `Read the file but found no figures it recognises (${who}). Open Review to see the issues raised.` };
+  return { tone: "ok", text: `Extracted ${total} figures (${vc.pending || 0} waiting for your review) · ${who} · ${r.open_exceptions || 0} issue(s) to check` };
+}
+
+function UploadProgress({ results, pkgId }: { results: Json[]; pkgId: number | "" }) {
+  const [rows, setRows] = useState<Json[]>(results);
+  const [waited, setWaited] = useState(0);
+  useEffect(() => { setRows(results); setWaited(0); }, [results]);
+  useEffect(() => {
+    if (rows.every((r) => !r.id || DONE.includes(r.status)) || waited > 600) return;
+    const t = setTimeout(async () => {
+      const fresh = await Promise.all(rows.map((r) => (r.id && !DONE.includes(r.status) ? api.get(`/reports/${r.id}`).catch(() => r) : r)));
+      setRows(fresh); setWaited((w) => w + 2);
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [rows, waited]);
+  const allDone = rows.every((r) => !r.id || DONE.includes(r.status));
+  const anyExtracted = rows.some((r) => r.status === "extracted" || r.status === "committed");
+  return (
+    <Card title={allDone ? "Upload results" : "Processing your files…"} className="mt-4"
+      actions={anyExtracted && pkgId ? <Link href={`/review?package=${pkgId}`} className="rounded-md bg-[var(--brand)] text-white px-3 py-1.5 text-sm font-medium">Next: review extracted data →</Link> : null}>
+      <Table rows={rows} cols={[
+        { key: "filename", label: "File" },
+        { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
+        { key: "what", label: "What happened", render: (r) => { const d = describe(r, waited); return <span className={d.tone === "critical" ? "text-red-800" : d.tone === "warning" ? "text-amber-800" : ""}>{d.text}</span>; } },
+        { key: "a", label: "", render: (r) => r.id && (r.status === "extracted" || r.status === "committed") && <Link className="text-[var(--brand)] text-xs hover:underline whitespace-nowrap" href={`/review?report=${r.id}${pkgId ? `&package=${pkgId}` : ""}`}>Review →</Link> },
+      ]} />
+    </Card>
   );
 }
