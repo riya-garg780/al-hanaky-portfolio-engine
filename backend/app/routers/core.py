@@ -90,6 +90,7 @@ class ClientIn(BaseModel):
     code: str | None = None  # generated from the name when not given
     client_type: str = "family_office"
     base_currency: str = "USD"
+    aum: Decimal | None = None
     investment_objective: str | None = None
     risk_profile: str | None = None
     brand_color: str = "#0B3D5C"

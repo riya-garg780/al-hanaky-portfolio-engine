@@ -5,14 +5,17 @@ Legend: ✅ implemented and covered by automated tests · 🟡 implemented, part
 
 Evidence as of 15 Dec 2026:
 
-- **Backend:** `python -m pytest tests -q` → **133 passed, 0 failed, 0 skipped** (PostgreSQL 16, real Alembic schema
-  for dev, `create_all` for the test DB).
-- **Migrations:** `alembic upgrade head` on an empty database and `alembic check` → no drift.
-- **Front end:** `npm run typecheck` clean; `npm run build` produced all 14 routes.
-- **Browser walkthrough** (`frontend/e2e/ui-walkthrough.js`, Chromium, production build against the live API with a
-  Celery worker and Redis): upload → extraction → review → workflow to reconciliation completed → comparison →
-  benchmarks → presentation generation and download → analyst approval → reviewer publication → read-only user
-  sees published outputs. Passed with **no browser console or page errors**. Repetitive row-by-row value decisions and
+- **Backend:** `python -m pytest tests -q` → **144 passed, 0 failed** (PostgreSQL 16), including `tests/test_simple.py`
+  for the main screens (clients with AUM, reports per client, automatic processing, value correction, Excel filling,
+  comparison with benchmark and exchange rate, Excel/PDF export, dashboard counts, client isolation, deletion).
+- **Upgrade path:** a database at migration 0002 holding the old SYNTHETIC demo client was upgraded with
+  `docker-entrypoint-migrate.sh`: migration 0003 applied, demo client, its 3 portfolios and the demo users removed.
+- **Front end:** `npm run typecheck` clean; `npm run build` produced the 6 main routes.
+- **Browser test** (`frontend/e2e/main-flow.js`, Chromium, production build, API running **without** the Celery
+  worker): sign in → empty dashboard → add client with AUM → upload 3 reports (all Ready) → report detail with page
+  references → attach Excel file → fill from 3 reports → download → compare 2 reports (SAR/USD exchange rate
+  requested and entered) → benchmark data upload → compare against S&P 500 → download Excel and PDF → dashboard
+  counts updated. Passed with **no page errors and no server errors**. Passed with **no browser console or page errors**. Repetitive row-by-row value decisions and
   the FX/benchmark file imports in that script use the signed-in user's own token rather than clicks (marked `[API]`).
 - All 12 pages and all 8 administration tabs were loaded as an administrator with no console errors.
 - **Docker:** both images build. The API, migration, worker, scheduler and web containers ran in production mode with

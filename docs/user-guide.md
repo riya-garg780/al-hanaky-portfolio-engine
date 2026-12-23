@@ -1,117 +1,75 @@
 # User guide
 
-Roles: **Analyst** prepares data and outputs; **Reviewer** checks and publishes; **Read-only** sees published outputs;
-**Administrator** manages the platform (see the [admin guide](admin-guide.md)). You only ever see clients you have
-been given access to.
+The platform has five screens, in the order you use them: **Dashboard → Clients → Reports → Excel Automation →
+Portfolio Comparison**. Administrators also see **Administration** (users, settings, audit log; see the
+[admin guide](admin-guide.md)). A client chosen on one screen stays selected on the others.
 
-Anything built from the SYNTHETIC demo data carries a violet "SYNTHETIC" marker in the app, the workbook and the deck.
+## Dashboard
 
-## The reporting workflow
+Shown after sign-in:
+- number of clients
+- reports uploaded (ready, being read, failed)
+- **queries raised** (figures that need checking)
+- Excel files filled
+- comparisons produced
 
-Each reporting period for a client is a **reporting package** that moves through:
+Below that it lists each client (type, AUM, currency, reports, queries, last upload) and the latest reports.
 
-`Draft → Data Extracted → Mappings Reviewed → Reconciliation Completed → Analyst Approved → Published`
+## Clients
 
-| Move to | Blocked while |
-|---|---|
-| Data Extracted | no report uploaded, or a report is still processing / failed |
-| Mappings Reviewed | any extracted value is still pending; an approved metric has no mapping; a report is not assigned to a portfolio |
-| Reconciliation Completed | any **critical** exception is open (reconciliation runs automatically on this step) |
-| Analyst Approved | any critical exception is open |
-| Published | a critical exception is open; the publisher is the analyst who approved (four-eyes); an AI insight for the package is still a draft |
+Add a client with **name**, **type**, **AUM** (optional, as you enter it) and **currency**. A short client code used
+in file names is created automatically. Administrators can **Edit** a client, or **Delete** one together with all its
+reports, Excel files and comparisons. Deletion is recorded in the audit log.
 
-A reviewer can **Reject / revise** at any stage with a comment, returning the package to an earlier state. Published
-packages are frozen: values, exceptions and outputs can no longer change.
+## Reports
 
-## Client Dashboard
+1. Select the client.
+2. Choose one or more files, or drag them in, then click **Upload**. Accepted formats: PDF (including scanned), Excel
+   (xlsx/xls), CSV and images (PNG/JPG/TIFF). Unsupported or empty files, and exact duplicates, are refused with the reason.
+3. Each report is read automatically. Its status goes **Queued → Reading… → Ready**, and the page updates by itself.
 
-**Client Dashboard** (left menu) shows one client at a time: choose the client at the top, or link to it directly with
-`/client-dashboard?client=<id>`. It shows:
+The list shows every report of the client: bank or manager, period, closing value, return and queries. Click **View**
+to see:
+- every figure read, with the place it was found (page, row/column)
+- the holdings
+- the queries, e.g. a missing closing value or a client name that differs from the selected client
 
-- total value in the client's base currency: the sum of each portfolio's latest reviewed closing value. Other currencies are
-  converted with approved FX rates; a portfolio without an approved rate is shown in its own currency and left out of the
-  total, with a note saying so
-- a portfolio table (manager, account, value, reported return, income, fees, as-of date, assigned benchmark, data status)
-- value by portfolio, asset allocation (whole client weighted by value, and per portfolio), and cumulative return from the
-  monthly returns each manager reported
-- largest holdings with their source file, reporting packages, generated outputs, insights and recent uploads
+Figures that were unclear or conflicting are marked **not used**: they are not used anywhere until you correct them.
+**Correct** replaces a figure with your value and a reason; the original is kept and the change is audited.
+**Retry** re-reads a report that failed; **Delete** removes it.
 
-Only committed (reviewed) figures appear; nothing is estimated. Read-only users see figures only from published packages,
-only published outputs and approved insights, and no uploads.
+Nothing is estimated: a figure that is not in the report stays empty everywhere.
 
-## 1. Report Upload
+## Excel Automation
 
-1. Pick the client and a reporting package (or create one with the period start and end).
-2. Optionally pick the portfolio; otherwise the account number in the report is matched automatically.
-3. Drop PDF, scanned PDF, XLSX/XLS, CSV or image files and click **Upload**.
+1. Select the client and attach your Excel file (.xlsx; save old .xls files as .xlsx first). The platform lists the
+   places it will fill. It recognises them in three ways:
+   - labels such as *Closing value*, *Opening value*, *Total fees*, *Return* or *Income*, with the value cell to the right
+   - tables with bank names or account numbers as column headers
+   - holdings tables
+2. Tick the report(s) to use. They must be for the same period. With one report, every labelled cell is filled from
+   it; with several, columns are matched by bank or account.
+3. Click **Fill Excel**, then **Download filled Excel**. Formulas, formatting and charts are kept. The screen lists
+   every cell written, with its source. Cells with no matching figure are left empty and listed as notes.
 
-The original file is stored encrypted and never modified. An identical file uploaded again is marked **duplicate**.
-The system identifies the bank/manager, client name, account, period, currency and report type and raises an
-exception when something does not match (wrong client, different period from the package, unknown account,
-missing pages, unreadable scan).
+Earlier filled files stay available under *Previously filled files*.
 
-## 2. Data Extraction & Review
+## Portfolio Comparison
 
-For each report you see every extracted value with its **source location** (page, table, row/cell), the **original
-text**, the **standardised value**, the mapped field and a **confidence** score. Open the source file to check.
+1. Select the client and tick **2 or 3 reports**.
+2. Optionally choose a **benchmark**. Index data is licensed, so the platform has none of its own and never invents
+   it. Under *Add a benchmark or upload benchmark data*:
+   - add your own benchmark (e.g. a policy mix), or pick one from the list
+   - upload a CSV with a `date` column and either `return` (monthly) or `level` (month-end index level)
+   - say where the data comes from
+3. Choose **Compare in** (the client's currency or a report's currency) and click **Compare**. If reports are in
+   different currencies, the screen asks for the exchange rate and its source; it is never assumed.
+4. The result shows:
+   - closing value and period return charts (the benchmark is included in the return chart)
+   - a side-by-side table: value, returns, income, fees, fee drag, risk, concentration and allocation, each with a
+     plain explanation
+   - the benchmark table: report return, benchmark return over the same period, and the difference
+   - the largest holdings
 
-- **✓ / ✕** approve or reject a value. **Approve high-confidence mapped values** approves only values with an approved
-  mapping, ≥85% confidence and no warnings; everything else needs an individual decision.
-- **Edit** lets you map a label to a standard field (optionally saving the mapping for this client, this manager, or
-  globally so it is reused next time) or enter an **override** — an override requires a reason and the original
-  value is kept alongside it.
-- **Exceptions** lists everything that needs attention with its severity. Resolve or accept each with a note of at
-  least 10 characters. Only reviewers and administrators can accept a critical exception.
-- **Workflow** shows the package state, the reconciliation checks (pass/fail with expected vs actual) and the
-  approval history.
-
-Reconciliation checks: closing value present; roll-forward (opening + flows + income + change − fees = closing);
-holdings sum to closing value and to the reported total row; no duplicate holdings; holdings have market values;
-allocation weights = 100% and values = closing value; dividends + interest = total income; reported return
-consistent with valuation change; monthly returns chain to the period return. A break is never adjusted to make it
-pass — it stays open until someone explains it.
-
-## 3. Excel Automation
-
-Upload a client workbook template. The analysis lists sheets, formulas, named ranges, charts, merged cells, data
-validation and anything unsupported (e.g. macros are flagged; the VBA project is preserved byte-for-byte). Map
-input cells to standard fields, then **Run** for a package. Only input cells are written; formula cells are refused
-unless you explicitly approve a formula override (recorded). The run produces: updated workbook (a new file — the
-template is never overwritten), change log, mapping report, reconciliation report and exception report. Check cells
-(e.g. "difference = 0") are recalculated and reported.
-
-## 4. Portfolio Comparison
-
-Choose two or three portfolios, the return basis and (optionally) a base currency. Results show:
-performance (TWR, money-weighted, Modified Dietz, annualised and cumulative where enough history exists, income,
-capital, fees, net), allocation, concentration, risk (volatility, max drawdown, Sharpe, beta / tracking error /
-information ratio vs the manager-reported benchmark), drivers, holdings overlap, top contributors and detractors —
-each as a table of *Metric | A | B | C | Difference | Explanation*, with charts. Different manager methodologies
-(e.g. gross vs net of fees) are flagged, not silently combined. Currency conversion uses only imported FX rates; if a
-rate is missing the comparison is refused rather than estimated.
-
-## 5. Benchmark Analysis
-
-Benchmark data enters only through an approved provider or an approved CSV import, and must be approved by someone
-other than the importer before use. Use **Recommend** to get a justified suggestion (single index or composite) for
-a portfolio, then **Approve** or **Override** with a rationale. The analysis shows excess return, tracking error,
-information ratio, beta, volatility, drawdown and allocation/selection attribution, with the data source and date.
-If no approved data covers the period, no number is shown.
-
-## 6. AI Investment Insights
-
-Ask a question about a package's portfolios. The answer is assembled from approved data and calculated results and is
-split into **Facts**, **Calculations**, **Interpretations**, **Assumptions** and **Recommendations**, each citing its
-evidence. If an administrator has enabled an AI provider, the model may rephrase the text, but any figure that is not
-in the cited evidence is removed. Every insight is a draft until a reviewer (not the author) approves it.
-
-## 7. PowerPoint Generator
-
-Choose the package (reconciliation completed or later), the portfolios, slide order (add/remove/reorder the seven
-sections), an approved insight and optionally a branded `.pptx` template. Outputs: editable PPTX (native charts and
-tables), PDF and an analysis workbook. Each slide footer carries the sources, data date and status.
-
-## 8. Reports & Downloads
-
-All generated files, versioned. Download individually or as a package bundle (zip). Read-only users see published
-outputs only. Every download is logged.
+   Warnings point out when, for example, managers report returns on different bases.
+5. **Download Excel** or **Download PDF** saves the comparison. Each download is counted on the Dashboard.

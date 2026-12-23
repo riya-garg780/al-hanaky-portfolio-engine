@@ -1,155 +1,128 @@
 "use client";
-import { useMemo, useState } from "react";
-import { api, type Json } from "@/lib/api";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { amt, api, type Json } from "@/lib/api";
 import { useAction, useFetch } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { ClientPicker, PackagePicker, usePortfolios } from "@/components/pickers";
-import { Badge, Button, Card, Empty, Field, Input, Msg, PageHeader, Select, Table } from "@/components/ui";
+import { ClientPicker, ReportChecks, useClientChoice } from "@/components/pickers";
+import { Badge, Button, Card, Empty, Msg, PageHeader, Steps, Table } from "@/components/ui";
 
-export default function Excel() {
+export default function Page() {
+  return <Suspense><Excel /></Suspense>;
+}
+
+function Excel() {
   const { can } = useAuth();
-  const [clientId, setClientId] = useState<number | "">("");
+  const [clientId, setClientId] = useClientChoice();
+  const tpls = useFetch<Json[]>(clientId ? `/simple/clients/${clientId}/excel` : null);
+  const reps = useFetch<Json[]>(clientId ? `/simple/clients/${clientId}/reports` : null);
   const [tid, setTid] = useState<number | null>(null);
-  const list = useFetch<Json[]>(clientId ? "/templates" : null, { client_id: clientId });
-  const [name, setName] = useState("");
-  const [ccy, setCcy] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const { busy, msg, run } = useAction();
-  const upload = () => run(async () => {
-    const fd = new FormData();
-    fd.append("client_id", String(clientId)); fd.append("name", name); if (ccy) fd.append("target_currency", ccy); fd.append("file", file!);
-    const t = await api.form("/templates", fd);
-    setTid(t.id); setFile(null); list.reload();
-  }, "Template analysed. Review the suggested mappings below before approving.");
+  const [sel, setSel] = useState<number[]>([]);
+  const [result, setResult] = useState<Json | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const { busy, msg, setMsg, run } = useAction();
+  useEffect(() => { setTid(null); setSel([]); setResult(null); setMsg(null); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tpls.data?.length && !tpls.data.some((t) => t.id === tid)) setTid(tpls.data[0].id); }, [tpls.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tpl = tpls.data?.find((t) => t.id === tid);
+
+  const uploadTpl = (f: File) => run(async () => {
+    const fd = new FormData(); fd.append("file", f);
+    const t = await api.form(`/simple/clients/${clientId}/excel`, fd);
+    await tpls.reload(); setTid(t.id); setResult(null);
+    if (fileRef.current) fileRef.current.value = "";
+    setMsg(t.fields.length
+      ? { kind: "ok", text: `Excel file added. ${t.fields.length} place(s) to fill were recognised.` }
+      : { kind: "err", text: "Excel file added, but no places to fill were recognised. Label the cells to fill, e.g. 'Closing value', 'Opening value', 'Total fees', 'Return' (with the value cell to the right), or use bank names as column headers." });
+  });
+  const fill = () => run(async () => {
+    const r = await api.post(`/simple/excel/${tid}/fill`, { report_ids: sel });
+    setResult(r); tpls.reload();
+  });
+  const removeTpl = () => {
+    if (!tpl || !confirm(`Remove the Excel file "${tpl.filename}"? Files already filled stay available.`)) return;
+    run(async () => { await api.del(`/simple/excel/${tpl.id}`); setTid(null); setResult(null); tpls.reload(); });
+  };
+
   return (
     <>
-      <PageHeader title="Excel Automation" subtitle="Client-specific workbooks are populated through approved cell mappings. Only input cells are written; formulas, formatting, charts, named ranges and structure are preserved, and the original template is never overwritten." />
-      <div className="max-w-sm mb-4"><ClientPicker value={clientId} onChange={(v) => { setClientId(v); setTid(null); }} /></div>
-      <Msg msg={msg} />
+      <PageHeader title="Excel Automation" subtitle="Attach your Excel file, choose the report(s) to take the numbers from, and download the filled copy. Your formulas and formatting are kept." />
+      <div className="max-w-sm mb-4"><ClientPicker value={clientId} onChange={setClientId} /></div>
+      {!clientId && <Empty>Select a client first.</Empty>}
       {clientId && (
-        <div className="grid lg:grid-cols-3 gap-4 mb-4">
-          <Card title="Templates" className="lg:col-span-2">
-            <Table rows={list.data} empty="No templates for this client" cols={[
-              { key: "name", label: "Name", render: (t) => <button className="text-[var(--brand)] hover:underline" onClick={() => setTid(t.id)}>{t.name}</button> },
-              { key: "version", label: "Version" }, { key: "filename", label: "File" },
-              { key: "status", label: "Status", render: (t) => <Badge>{t.status}</Badge> },
-              { key: "mapping_counts", label: "Mappings", render: (t) => `${t.mapping_counts.approved} approved · ${t.mapping_counts.suggested} to review` },
-            ]} />
-          </Card>
-          {can("run_excel") && (
-            <Card title="Upload template / new version">
-              <div className="space-y-3">
-                <Field label="Template name" hint="Same name = new version; approved mappings carry over"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-                <Field label="Target currency (optional)" hint="Values are converted with approved FX rates only"><Input maxLength={3} value={ccy} onChange={(e) => setCcy(e.target.value.toUpperCase())} /></Field>
-                <input type="file" accept=".xlsx,.xlsm" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-sm" />
-                <Button disabled={busy || !name || !file} onClick={upload}>Upload & analyse</Button>
+        <>
+          <Steps items={["Attach your Excel file", "Tick the report(s) to use", "Click “Fill Excel” and download"]} />
+          <Msg msg={msg} />
+          <div className="grid lg:grid-cols-2 gap-4">
+            <Card title="1. Your Excel file">
+              {can("run_excel") && (
+                <div className="flex flex-wrap items-center gap-3 mb-3">
+                  <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="text-sm" onChange={(e) => e.target.files?.[0] && uploadTpl(e.target.files[0])} />
+                  <span className="text-xs text-gray-500">.xlsx (an old .xls must be saved as .xlsx first)</span>
+                </div>
+              )}
+              {tpls.data && tpls.data.length > 0 ? (
+                <>
+                  <label className="text-xs text-gray-600">Excel file to fill</label>
+                  <div className="flex gap-2 items-center mb-2">
+                    <select className="border border-gray-300 rounded-md px-2 py-1.5 text-sm flex-1" value={tid ?? ""} onChange={(e) => { setTid(Number(e.target.value)); setResult(null); }}>
+                      {tpls.data.map((t) => <option key={t.id} value={t.id}>{t.filename} (added {new Date(t.uploaded_at).toLocaleDateString()})</option>)}
+                    </select>
+                    {can("run_excel") && <Button size="sm" variant="secondary" onClick={removeTpl}>Remove</Button>}
+                  </div>
+                  {tpl && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer text-[var(--brand)]">{tpl.fields.length} place(s) to fill recognised — show</summary>
+                      <Table rows={tpl.fields} empty="None recognised" cols={[
+                        { key: "cell", label: "Cell", render: (f) => `${f.sheet}!${f.cell}` }, { key: "label", label: "Label in your file" },
+                        { key: "field", label: "Will be filled with", render: (f) => f.type === "holdings_table" ? "Holdings table" : f.field },
+                      ]} />
+                    </details>
+                  )}
+                </>
+              ) : <Empty>No Excel file attached yet for this client.</Empty>}
+            </Card>
+            <Card title="2. Reports to take the numbers from">
+              <ReportChecks reports={reps.data || []} selected={sel} onChange={setSel} />
+              <p className="text-xs text-gray-500 mt-2">Choose reports for the same period. With one report, every labelled cell is filled from it; with several, columns are matched by the bank name or account number in the header.</p>
+              <div className="mt-3">
+                <Button disabled={busy || !tid || sel.length === 0 || !can("run_excel")} onClick={fill}>{busy ? "Filling…" : "Fill Excel"}</Button>
               </div>
             </Card>
+          </div>
+          {result && <Result r={result} />}
+          {tpl && tpl.fills.length > 0 && (
+            <Card title="Previously filled files" className="mt-4">
+              <Table rows={tpl.fills} cols={[
+                { key: "at", label: "When", render: (f) => new Date(f.at).toLocaleString() },
+                { key: "reports", label: "From reports", render: (f) => (f.reports || []).join(", ") || "—" },
+                { key: "cells", label: "Cells filled", className: "text-right num" },
+                { key: "status", label: "Result", render: (f) => <Badge tone={f.status === "completed" ? "ok" : "warning"}>{f.status === "completed" ? "complete" : "with notes"}</Badge> },
+                { key: "d", label: "", render: (f) => f.output && <Button size="sm" variant="secondary" onClick={() => api.download(`/outputs/${f.output.id}/download`, f.output.filename)}>Download</Button> },
+              ]} />
+            </Card>
           )}
+        </>
+      )}
+    </>
+  );
+}
+
+function Result({ r }: { r: Json }) {
+  return (
+    <Card title="3. Filled Excel" className="mt-4"
+      actions={<Button onClick={() => api.download(`/outputs/${r.output.id}/download`, r.output.filename)}>Download filled Excel</Button>}>
+      <p className="text-sm mb-2">{r.filled.length} cell(s) filled{r.issues.length ? `, ${r.issues.length} note(s) below` : ""}. Cells with no matching figure in the reports were left empty — nothing is estimated.</p>
+      {r.issues.length > 0 && (
+        <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <ul className="list-disc ml-5 space-y-0.5">{r.issues.slice(0, 30).map((i: string, k: number) => <li key={k}>{i}</li>)}</ul>
         </div>
       )}
-      {tid && <TemplateDetail key={tid} tid={tid} clientId={clientId as number} onChange={list.reload} />}
-    </>
-  );
-}
-
-function TemplateDetail({ tid, clientId, onChange }: { tid: number; clientId: number; onChange: () => void }) {
-  const { can } = useAuth();
-  const t = useFetch<Json>(`/templates/${tid}`);
-  const { data: metrics } = useFetch<Json[]>("/catalog/metrics");
-  const { data: portfolios } = usePortfolios(clientId);
-  const [sel, setSel] = useState<number[]>([]);
-  const [sheet, setSheet] = useState("");
-  const [pkgId, setPkgId] = useState<number | "">("");
-  const [runRes, setRunRes] = useState<Json | null>(null);
-  const [nm, setNm] = useState<Json>({ sheet: "", cell: "", metric_code: "", portfolio_id: "", allow_formula_override: false });
-  const { busy, msg, run } = useAction();
-  const d = t.data;
-  const maps: Json[] = useMemo(() => (d?.mappings || []).filter((m: Json) => !sheet || m.sheet === sheet), [d, sheet]);
-  if (!d) return null;
-  const a = d.analysis || {};
-  const refresh = () => { t.reload(); onChange(); };
-  const bulk = (status: string) => run(async () => { await api.post(`/templates/${tid}/mappings/bulk`, { mapping_ids: sel, status }); setSel([]); refresh(); }, `Mappings ${status}`);
-  const sheets = Array.from(new Set((d.mappings || []).map((m: Json) => m.sheet))) as string[];
-  return (
-    <>
-      <Msg msg={msg} />
-      <div className="grid lg:grid-cols-3 gap-4 mb-4">
-        <Card title={`Workbook structure — ${d.name} v${d.version}`} actions={<Button size="sm" variant="secondary" onClick={() => api.download(`/templates/${tid}/file`, d.filename)}>Original file</Button>}>
-          <div className="text-xs space-y-1">
-            {(a.sheets || []).map((s: Json) => <div key={s.name}><b>{s.name}</b> — {s.formula_count} formulas, {s.constant_cells.length} constants, {s.merged_ranges.length} merged ranges{s.charts ? `, ${s.charts} chart(s)` : ""}{s.protected ? " · protected" : ""}</div>)}
-            <div className="pt-2">Named ranges: {Object.keys(a.defined_names || {}).join(", ") || "none"}</div>
-            <div>Features: {Object.entries(a.features || {}).filter(([, v]) => v).map(([k, v]) => `${k}${typeof v === "number" ? ` (${v})` : ""}`).join(", ")}</div>
-            {(a.warnings || []).map((w: string, i: number) => <div key={i} className="text-amber-800">▲ {w}</div>)}
-          </div>
-        </Card>
-        <Card title="Populate" className="lg:col-span-2">
-          <div className="space-y-3">
-            <div className="text-sm">Template status: <Badge>{d.status}</Badge> {d.status !== "approved" && can("run_excel") && <Button size="sm" className="ml-2" disabled={busy || d.mapping_counts.approved === 0} onClick={() => run(async () => { await api.post(`/templates/${tid}/approve`); refresh(); }, "Template approved for use")}>Approve template</Button>}</div>
-            <div className="flex gap-2 items-end max-w-xl">
-              <div className="flex-1"><PackagePicker clientId={clientId} value={pkgId} onChange={(v) => setPkgId(v)} label="Reporting package (data must be reviewed)" /></div>
-              <Button disabled={busy || !pkgId || d.status !== "approved" || !can("run_excel")} onClick={() => run(async () => { setRunRes(await api.post(`/templates/${tid}/run`, { package_id: pkgId })); refresh(); }, "Workbook generated as a new version — the template itself is unchanged.")}>Generate workbook</Button>
-            </div>
-            {d.runs?.length > 0 && <div className="text-xs text-gray-500">Previous runs: {d.runs.slice(0, 5).map((r: Json) => <button key={r.id} className="mr-2 text-[var(--brand)] hover:underline" onClick={async () => setRunRes(await api.get(`/templates/runs/${r.id}`))}>#{r.id} {new Date(r.created_at).toLocaleDateString()} ({r.status.replace(/_/g, " ")})</button>)}</div>}
-          </div>
-        </Card>
-      </div>
-      {runRes && <RunResult r={runRes} />}
-      <Card title="Cell mappings" className="mb-4" actions={<>
-        <Select className="!w-40 !text-xs" value={sheet} placeholder="All sheets" onChange={(e) => setSheet(e.target.value)} options={sheets.map((s) => ({ value: s, label: s }))} />
-        {can("run_excel") && <><Button size="sm" disabled={!sel.length || busy} onClick={() => bulk("approved")}>Approve selected ({sel.length})</Button>
-          <Button size="sm" variant="danger" disabled={!sel.length || busy} onClick={() => bulk("rejected")}>Reject</Button></>}
-      </>}>
-        <Table rows={maps} cols={[
-          { key: "sel", label: "", render: (m) => <input type="checkbox" checked={sel.includes(m.id)} onChange={() => setSel(sel.includes(m.id) ? sel.filter((x) => x !== m.id) : [...sel, m.id])} /> },
-          { key: "cell", label: "Cell", render: (m) => <span className="num">{m.sheet}!{m.cell}</span> },
-          { key: "mapping_type", label: "Type" }, { key: "label", label: "Template label" },
-          { key: "metric_name", label: "Standard field", render: (m) => m.metric_name || <Badge tone="warning">none</Badge> },
-          { key: "dimension", label: "Dimension" }, { key: "portfolio_name", label: "Portfolio", render: (m) => m.portfolio_name || "—" },
-          { key: "confidence", label: "Conf.", render: (m) => `${Math.round((m.confidence || 0) * 100)}%` },
-          { key: "allow_formula_override", label: "Formula override", render: (m) => m.allow_formula_override ? <Badge tone="warning">allowed</Badge> : "no" },
-          { key: "status", label: "Status", render: (m) => <Badge>{m.status}</Badge> },
-          { key: "note", label: "Note", render: (m) => <span className="text-xs text-gray-500">{m.config?.note || ""}</span> },
-        ]} />
-        {can("run_excel") && (
-          <details className="mt-3 text-sm"><summary className="cursor-pointer text-[var(--brand)]">Add a manual cell mapping</summary>
-            <div className="grid md:grid-cols-6 gap-2 mt-2 items-end">
-              <Field label="Sheet"><Select value={nm.sheet} placeholder="—" onChange={(e) => setNm({ ...nm, sheet: e.target.value })} options={(a.sheets || []).map((s: Json) => ({ value: s.name, label: s.name }))} /></Field>
-              <Field label="Cell"><Input value={nm.cell} onChange={(e) => setNm({ ...nm, cell: e.target.value.toUpperCase() })} placeholder="B7" /></Field>
-              <Field label="Field"><Select value={nm.metric_code} placeholder="—" onChange={(e) => setNm({ ...nm, metric_code: e.target.value })} options={(metrics || []).map((m) => ({ value: m.code, label: m.name }))} /></Field>
-              <Field label="Portfolio"><Select value={nm.portfolio_id} placeholder="—" onChange={(e) => setNm({ ...nm, portfolio_id: e.target.value })} options={(portfolios || []).map((p) => ({ value: p.id, label: p.name }))} /></Field>
-              <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={nm.allow_formula_override} onChange={(e) => setNm({ ...nm, allow_formula_override: e.target.checked })} />Allow overwriting a formula (explicit approval)</label>
-              <Button size="sm" disabled={busy || !nm.sheet || !nm.cell || !nm.metric_code} onClick={() => run(async () => {
-                await api.post(`/templates/${tid}/mappings`, { ...nm, portfolio_id: nm.portfolio_id ? Number(nm.portfolio_id) : null, status: "approved" });
-                setNm({ sheet: "", cell: "", metric_code: "", portfolio_id: "", allow_formula_override: false }); refresh();
-              }, "Mapping added")}>Add</Button>
-            </div>
-          </details>
-        )}
-      </Card>
-    </>
-  );
-}
-
-function RunResult({ r }: { r: Json }) {
-  const v = r.validation || {};
-  return (
-    <Card title={`Run #${r.id} — ${r.status.replace(/_/g, " ")}`} className="mb-4">
-      <div className="grid md:grid-cols-4 gap-3 text-sm mb-3">
-        <div>Cells written: <b className="num">{v.cells_written}</b></div>
-        <div>Cells skipped: <b className="num">{v.cells_skipped}</b></div>
-        <div>Formulas recalculated: <b className="num">{v.recalculation?.evaluated}</b> ({v.recalculation?.failed} failed)</div>
-        <div>Structure check: {v.structure?.passed ? <Badge tone="ok">formulas & parts preserved</Badge> : <Badge tone="critical">issues</Badge>}</div>
-      </div>
-      <div className="flex flex-wrap gap-2 mb-3">
-        {(r.outputs || []).map((o: Json) => <Button key={o.id} size="sm" variant="secondary" onClick={() => api.download(`/outputs/${o.id}/download`, o.filename)}>{o.kind.replace(/_/g, " ")}</Button>)}
-      </div>
-      {r.exceptions?.length ? (
-        <Table rows={r.exceptions} cols={[
-          { key: "severity", label: "Severity", render: (e) => <Badge tone={e.severity}>{e.severity}</Badge> },
-          { key: "check_code", label: "Check" }, { key: "message", label: "Detail" },
-        ]} />
-      ) : <Empty>No exceptions</Empty>}
+      <Table rows={r.filled.slice(0, 200)} empty="No cells were filled." cols={[
+        { key: "cell", label: "Cell", render: (f) => `${f.sheet}!${f.cell}` },
+        { key: "field", label: "Figure", render: (f) => String(f.field || "").replace(/_/g, " ").replace(/^holding\./, "holding: ") },
+        { key: "account", label: "Account", render: (f) => f.account || "—" },
+        { key: "value", label: "Value written", className: "text-right num", render: (f) => { const n = Number(f.value); return f.value !== "" && Number.isFinite(n) ? amt(n, Math.abs(n) < 1 ? 4 : 0) : String(f.value); } },
+        { key: "source", label: "Source", render: (f) => <span className="text-xs">{f.source}</span> },
+      ]} />
     </Card>
   );
 }

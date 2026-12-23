@@ -13,26 +13,29 @@ You need **Docker Desktop** (Windows or macOS) or Docker Engine with the Compose
 
 ## Sign in
 
-| Role | Email | Password |
-|---|---|---|
-| Administrator | admin@synthetic.example | Admin-Dev-Pass-2026 |
-| Analyst | analyst@synthetic.example | Synthetic-Demo-2026 |
-| Reviewer | reviewer@synthetic.example | Synthetic-Demo-2026 |
-| Read-only | readonly@synthetic.example | Synthetic-Demo-2026 |
+| Email | Password |
+|---|---|
+| admin@synthetic.example | Admin-Dev-Pass-2026 |
 
-## Try the full workflow with the synthetic sample files
+(Values from `.env`: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. More users can be added under **Administration**.)
+Earlier versions created a SYNTHETIC demo client (with Barclays, J.P. Morgan and Citi portfolios) and demo users;
+these are removed automatically at start-up.
 
-Sample files are in `backend/fixtures/synthetic/`.
+## How the platform works
 
-1. **Analyst → Report Upload:** create a package (period 2026-07-01 to 2026-09-30) and upload
-   `SYNTHETIC_JPM_Statement_Q3_2026.pdf`, `SYNTHETIC_Citi_Account_Overview_Q3_2026.xlsx`, `SYNTHETIC_Barclays_Valuation_Q3_2026.csv`.
-2. **Data Extraction & Review:** for each report, "Approve high-confidence mapped values", then approve (✓) or reject (✕)
-   the rest; accept the exceptions with a note; advance the package to *Reconciliation Completed*.
-3. **Benchmark Analysis:** import `SYNTHETIC_fx_rates.csv` (FX) and `SYNTHETIC_benchmark_levels.csv` (benchmarks).
-   Sign in as the **reviewer** to approve the benchmark datasets (a different person must approve).
-4. **Portfolio Comparison**, **Benchmark Analysis** (Recommend → Approve → Analyse), **AI Investment Insights**,
-   **Excel Automation** (upload `SYNTHETIC_Alpha_Quarterly_Template.xlsx`), **PowerPoint Generator**.
-5. Analyst advances to *Analyst Approved*; the **reviewer** publishes. The read-only user then sees the published files.
+1. **Dashboard:** number of clients, reports, queries raised, Excel files filled and comparisons produced.
+2. **Clients:** add a client with name, type, AUM and currency.
+3. **Reports:** select a client and add as many reports as needed. Each one is read automatically (usually within
+   seconds) and listed with its bank, period, closing value, return and any queries. Click **View** to see every
+   figure with the page it came from, and **Correct** a figure if needed (the original is kept).
+4. **Excel Automation:** attach your Excel file, tick the report(s) to use, click **Fill Excel**, download.
+5. **Portfolio Comparison:** tick 2 or 3 reports, optionally pick a benchmark, click **Compare**, then
+   **Download Excel** or **Download PDF**. Benchmark data and exchange rates are entered by you, with their source:
+   the platform never invents them.
+
+Try it with the sample files in `backend/fixtures/synthetic/` (all SYNTHETIC): the JPM PDF, Citi Excel and
+Barclays CSV statements, `SYNTHETIC_Alpha_Quarterly_Template.xlsx` for Excel Automation and
+`SYNTHETIC_benchmark_levels.csv` as benchmark data.
 
 ## Stop / reset
 

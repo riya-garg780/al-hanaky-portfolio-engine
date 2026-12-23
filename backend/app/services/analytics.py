@@ -51,14 +51,21 @@ def monthly_series(db: Session, portfolio_id: int, code: str = "monthly_return",
     return sorted((d, v, rid) for d, (v, rid) in seen.items())
 
 
-def snapshot(db: Session, portfolio_id: int, as_of: dt.date | None, base_ccy: str | None = None, rf_series: dict | None = None) -> dict:
+def snapshot(db: Session, portfolio_id: int, as_of: dt.date | None, base_ccy: str | None = None, rf_series: dict | None = None,
+             report_id: int | None = None) -> dict:
+    """Figures for one portfolio from its latest committed report on/before as_of, or from a specific committed report."""
     port = db.get(Portfolio, portfolio_id)
     if not port:
         raise AnalyticsError("Portfolio not found")
-    reps = committed_reports(db, portfolio_id, as_of)
-    if not reps:
-        raise AnalyticsError(f"No approved (committed) report for portfolio '{port.name}'" + (f" on or before {as_of}" if as_of else ""))
-    rep = reps[0]
+    if report_id is not None:
+        rep = db.get(UploadedReport, report_id)
+        if rep is None or rep.portfolio_id != portfolio_id or rep.status != "committed":
+            raise AnalyticsError(f"Report #{report_id} has no usable figures yet")
+    else:
+        reps = committed_reports(db, portfolio_id, as_of)
+        if not reps:
+            raise AnalyticsError(f"No approved (committed) report for portfolio '{port.name}'" + (f" on or before {as_of}" if as_of else ""))
+        rep = reps[0]
     mgr = db.get(InvestmentManager, port.manager_id) if port.manager_id else None
     local = rep.currency or port.base_currency
     base = base_ccy or local
@@ -228,12 +235,27 @@ def _fmt_pct(x):
 
 
 def compare(db: Session, portfolio_ids: list[int], as_of: dt.date | None, base_ccy: str, methodology: str = "reported",
-            class_proxy_returns: dict[str, float] | None = None, rf_series: dict | None = None) -> dict:
+            class_proxy_returns: dict[str, float] | None = None, rf_series: dict | None = None,
+            report_ids: list[int] | None = None, labels: list[str] | None = None) -> dict:
+    """Compare 2-3 portfolios (latest committed report each) or, with report_ids, 2-3 specific committed reports."""
+    if report_ids is not None:
+        if not 2 <= len(report_ids) <= 3:
+            raise AnalyticsError("Select two or three reports")
+        reps = [db.get(UploadedReport, rid) for rid in report_ids]
+        if any(r is None or r.portfolio_id is None for r in reps):
+            raise AnalyticsError("Every selected report must have readable figures")
+        portfolio_ids = [r.portfolio_id for r in reps]
     if not 2 <= len(portfolio_ids) <= 3:
         raise AnalyticsError("Select two or three portfolios")
     if methodology not in RETURN_BASIS:
         raise AnalyticsError(f"Unknown methodology '{methodology}'")
-    snaps = [snapshot(db, pid, as_of, base_ccy, rf_series) for pid in portfolio_ids]
+    if report_ids is not None:
+        snaps = [snapshot(db, pid, None, base_ccy, rf_series, report_id=rid) for pid, rid in zip(portfolio_ids, report_ids)]
+    else:
+        snaps = [snapshot(db, pid, as_of, base_ccy, rf_series) for pid in portfolio_ids]
+    if labels:
+        for s_, lab in zip(snaps, labels):
+            s_["portfolio"]["name"] = lab
     key, basis_label = RETURN_BASIS[methodology]
     names = [s["portfolio"]["name"] for s in snaps]
     warnings: list[str] = []

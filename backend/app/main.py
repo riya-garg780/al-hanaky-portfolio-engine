@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from .config import get_settings
 from .db import SessionLocal
-from .routers import analysis, auth_admin, core, excel
+from .routers import analysis, auth_admin, core, excel, simple
 
 log = logging.getLogger("hanaky")
 settings = get_settings()
@@ -39,7 +39,7 @@ async def unhandled(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Internal server error. The error has been logged."})
 
 
-for r in (auth_admin.router, core.router, excel.router, analysis.router):
+for r in (auth_admin.router, core.router, excel.router, analysis.router, simple.router):
     app.include_router(r)
 
 

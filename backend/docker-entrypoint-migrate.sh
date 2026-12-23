@@ -1,9 +1,6 @@
 #!/bin/sh
-# One-shot: apply database migrations and seed reference data (idempotent).
+# One-shot: apply database migrations, seed reference data and the administrator (idempotent),
+# and remove the artificial demo client if an earlier version created it.
 set -e
 alembic upgrade head
-if [ "${SEED_DEMO:-false}" = "true" ]; then
-  python -m app.seed --demo
-else
-  python -m app.seed
-fi
+python -m app.seed --purge-synthetic

@@ -100,10 +100,10 @@ Front end type-check and production build:
 cd frontend && npm run typecheck && npm run build
 ```
 
-Browser walkthrough (needs the API on :8000, the web app on :3000 and a freshly seeded database):
+Browser test of the main flow (needs the API on :8000 and the web app on :3000):
 
 ```bash
-cd frontend && node e2e/ui-walkthrough.js
+cd frontend && node e2e/main-flow.js /tmp   # signs in as the admin from .env.demo
 ```
 
 Regenerate the synthetic fixtures:

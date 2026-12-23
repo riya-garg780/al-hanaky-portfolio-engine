@@ -65,10 +65,11 @@ def store_output(db: Session, *, client_id: int, package_id: int | None, kind: s
 class ValueResolver:
     """Looks up approved standardized values for a package, with source information."""
 
-    def __init__(self, db: Session, package: ReportingPackage):
+    def __init__(self, db: Session, package: ReportingPackage, report_ids: list[int] | None = None):
         self.db, self.pkg = db, package
         self.report_ids = [r for r in db.execute(select(UploadedReport.id).where(UploadedReport.package_id == package.id,
-                                                                                    UploadedReport.status == "committed")).scalars()]
+                                                                                    UploadedReport.status == "committed")).scalars()
+                           if report_ids is None or r in report_ids]
         self.as_of = package.period.end_date
 
     def _source(self, fm: FinancialMetric) -> dict:
@@ -120,12 +121,15 @@ class ValueResolver:
         return rep.currency if rep else None
 
 
-def run_template(db: Session, template: ExcelTemplate, pkg: ReportingPackage, user_id: int | None) -> TemplateRun:
+def run_template(db: Session, template: ExcelTemplate, pkg: ReportingPackage, user_id: int | None,
+                 report_ids: list[int] | None = None, default_portfolio_id: int | None = None) -> TemplateRun:
+    """Populate a template. report_ids limits the source reports; default_portfolio_id is used for mappings that name no
+    portfolio (a template filled from a single report)."""
     mappings = db.execute(select(TemplateMapping).where(TemplateMapping.template_id == template.id,
                                                         TemplateMapping.status == "approved")).scalars().all()
     if not mappings:
         raise ValueError("Template has no approved mappings")
-    resolver = ValueResolver(db, pkg)
+    resolver = ValueResolver(db, pkg, report_ids)
     if not resolver.report_ids:
         raise ValueError("Package has no committed (approved) reports — review and approve extracted data first")
     run = TemplateRun(template_id=template.id, package_id=pkg.id, as_of_date=resolver.as_of, created_by=user_id, status="running")
@@ -140,7 +144,7 @@ def run_template(db: Session, template: ExcelTemplate, pkg: ReportingPackage, us
         problems.append({"severity": severity, "code": code, "message": msg, "mapping_id": m.id, "sheet": m.sheet, "cell": m.cell, **(extra or {})})
 
     for m in mappings:
-        port = ports.get(m.portfolio_id) if m.portfolio_id else None
+        port = ports.get(m.portfolio_id) if m.portfolio_id else ports.get(default_portfolio_id) if default_portfolio_id else None
         if m.metric_code and m.metric_code.startswith("meta:"):
             val = {"meta:report_date": resolver.as_of, "meta:client_name": pkg.client.name,
                    "meta:period_label": pkg.period.label, "meta:period_start": pkg.period.start_date}.get(m.metric_code)

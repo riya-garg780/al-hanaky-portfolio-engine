@@ -1,53 +1,68 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
-import { api, type Json } from "@/lib/api";
+import { amt, api, type Json } from "@/lib/api";
 import { useAction, useFetch } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { Badge, Button, Card, Field, Input, Msg, PageHeader, Select, Table, Textarea } from "@/components/ui";
+import { Button, Card, Field, Input, Msg, PageHeader, Select, Table } from "@/components/ui";
 
-const blank = { name: "", client_type: "family_office", base_currency: "USD", investment_objective: "", risk_profile: "", brand_color: "#0B3D5C" };
+const TYPES = ["family_office", "private_equity", "investment_company", "foundation", "individual", "other"];
+const CURRENCIES = ["USD", "SAR", "AED", "EUR", "GBP", "KWD", "QAR", "BHD", "OMR", "CHF", "JPY"];
+const blank = { name: "", client_type: "family_office", aum: "", base_currency: "USD" };
 
 export default function Clients() {
   const { can } = useAuth();
-  const { data, reload } = useFetch<Json[]>("/clients");
+  return <ClientsInner canCreate={can("upload")} canManage={can("manage_clients")} />;
+}
+
+function ClientsInner({ canCreate, canManage }: { canCreate: boolean; canManage: boolean }) {
+  const { data, reload } = useFetch<Json>("/simple/summary");
   const [f, setF] = useState<Json>(blank);
   const [editing, setEditing] = useState<number | null>(null);
   const { busy, msg, run } = useAction();
+  const aumNum = f.aum === "" ? null : Number(String(f.aum).replace(/,/g, ""));
+  const valid = f.name.trim() && (aumNum === null || (!Number.isNaN(aumNum) && aumNum >= 0));
   const save = () => run(async () => {
-    const { id, code, aliases, is_synthetic, portfolio_count, created_at, updated_at, brand_logo_key, ...body } = f; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const body = { name: f.name.trim(), client_type: f.client_type, base_currency: f.base_currency, aum: aumNum };
     if (editing) await api.put(`/clients/${editing}`, body); else await api.post("/clients", body);
     setF(blank); setEditing(null); reload();
-  }, "Client saved");
-  const logo = (id: number, file: File) => run(async () => { const fd = new FormData(); fd.append("file", file); await api.form(`/clients/${id}/logo`, fd); }, "Logo uploaded");
+  }, editing ? "Client updated" : "Client added");
+  const remove = (c: Json) => {
+    if (!confirm(`Delete "${c.name}" and ALL its reports, Excel files and comparisons? This cannot be undone.`)) return;
+    run(async () => { await api.del(`/simple/clients/${c.id}`); reload(); }, `Deleted ${c.name}`);
+  };
   return (
     <>
-      <PageHeader title="Client Management" subtitle="Clients, their base currency and presentation branding. The short client code (used in file names) is created automatically." />
+      <PageHeader title="Clients" subtitle="Add the clients you work for. Then upload their reports on the Reports page." />
       <Msg msg={msg} />
       <div className="grid lg:grid-cols-3 gap-4">
-        <Card title="Clients" className="lg:col-span-2">
-          <Table rows={data} cols={[
-            { key: "name", label: "Name", render: (c) => <>{c.name} {c.is_synthetic && <Badge tone="synthetic">SYNTHETIC</Badge>}</> },
-            { key: "client_type", label: "Type", render: (c) => (c.client_type || "").replace(/_/g, " ") }, { key: "base_currency", label: "Base ccy" },
-            { key: "brand_color", label: "Brand", render: (c) => <span className="inline-block w-4 h-4 rounded" style={{ background: c.brand_color }} title={c.brand_color} /> },
-            { key: "actions", label: "", render: (c) => can("manage_clients") && (
-              <div className="flex gap-2 items-center">
-                <Button size="sm" variant="secondary" onClick={() => { setEditing(c.id); setF({ ...c }); }}>Edit</Button>
-                <label className="text-xs text-[var(--brand)] cursor-pointer hover:underline">Logo<input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => e.target.files?.[0] && logo(c.id, e.target.files[0])} /></label>
+        <Card title="Client information" className="lg:col-span-2">
+          <Table rows={data?.clients} empty="No clients yet. Add your first client with the form." cols={[
+            { key: "name", label: "Client", render: (c) => <Link href={`/reports?client=${c.id}`} onClick={() => sessionStorage.setItem("hanaky_client", String(c.id))} className="text-[var(--brand)] hover:underline">{c.name}</Link> },
+            { key: "client_type", label: "Type", render: (c) => (c.client_type || "").replace(/_/g, " ") },
+            { key: "aum", label: "AUM", className: "text-right num", render: (c) => c.aum === null ? "—" : amt(c.aum) },
+            { key: "currency", label: "Currency" },
+            { key: "reports", label: "Reports", className: "text-right num" },
+            { key: "a", label: "", render: (c) => (
+              <div className="flex gap-2 justify-end">
+                {canManage && <Button size="sm" variant="secondary" onClick={() => { setEditing(c.id); setF({ name: c.name, client_type: c.client_type, aum: c.aum ?? "", base_currency: c.currency }); }}>Edit</Button>}
+                {canManage && <Button size="sm" variant="secondary" onClick={() => remove(c)}>Delete</Button>}
               </div>) },
           ]} />
         </Card>
-        {can("upload") && (
-          <Card title={editing ? "Edit client" : "New client"}>
+        {(canCreate || editing) && (
+          <Card title={editing ? "Edit client" : "Add a client"}>
             <div className="space-y-3">
-              <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-              <Field label="Type"><Select value={f.client_type} onChange={(e) => setF({ ...f, client_type: e.target.value })}
-                options={["family_office", "private_equity", "investment_company", "foundation", "individual"].map((v) => ({ value: v, label: v.replace("_", " ") }))} /></Field>
-              <Field label="Base currency"><Input maxLength={3} value={f.base_currency} onChange={(e) => setF({ ...f, base_currency: e.target.value.toUpperCase() })} /></Field>
-              <Field label="Investment objective"><Textarea rows={2} value={f.investment_objective || ""} onChange={(e) => setF({ ...f, investment_objective: e.target.value })} /></Field>
-              <Field label="Risk profile"><Input value={f.risk_profile || ""} onChange={(e) => setF({ ...f, risk_profile: e.target.value })} /></Field>
-              <Field label="Brand colour"><Input type="color" value={f.brand_color} onChange={(e) => setF({ ...f, brand_color: e.target.value })} /></Field>
+              <Field label="Client name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Al Hanaky Family Office" /></Field>
+              <Field label="Type of client"><Select value={f.client_type} onChange={(e) => setF({ ...f, client_type: e.target.value })}
+                options={TYPES.map((v) => ({ value: v, label: v.replace(/_/g, " ").replace(/^\w/, (x) => x.toUpperCase()) }))} /></Field>
+              <Field label="AUM (assets under management)" hint="Optional. Amount in the currency below, e.g. 250000000">
+                <Input inputMode="decimal" value={f.aum} onChange={(e) => setF({ ...f, aum: e.target.value })} placeholder="e.g. 250,000,000" /></Field>
+              <Field label="Currency"><Select value={f.base_currency} onChange={(e) => setF({ ...f, base_currency: e.target.value })}
+                options={Array.from(new Set([...CURRENCIES, f.base_currency])).map((v) => ({ value: v, label: v }))} /></Field>
+              {f.aum !== "" && aumNum !== null && Number.isNaN(aumNum) && <p className="text-xs text-red-700">AUM must be a number.</p>}
               <div className="flex gap-2">
-                <Button disabled={busy || !f.name?.trim()} onClick={save}>{editing ? "Save" : "Create"}</Button>
+                <Button disabled={busy || !valid} onClick={save}>{editing ? "Save changes" : "Add client"}</Button>
                 {editing && <Button variant="secondary" onClick={() => { setEditing(null); setF(blank); }}>Cancel</Button>}
               </div>
             </div>

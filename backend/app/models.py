@@ -70,6 +70,7 @@ class Client(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(50), unique=True)
     client_type: Mapped[str] = mapped_column(String(50), default="family_office")
     base_currency: Mapped[str] = mapped_column(String(3), default="USD")
+    aum: Mapped[Optional[Decimal]] = mapped_column(Numeric(24, 2))  # assets under management, as entered by the user
     investment_objective: Mapped[Optional[str]] = mapped_column(Text)
     risk_profile: Mapped[Optional[str]] = mapped_column(String(50))
     brand_color: Mapped[str] = mapped_column(String(7), default="#0B3D5C")

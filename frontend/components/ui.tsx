@@ -121,3 +121,20 @@ export function SyntheticBanner({ show }: { show: boolean }) {
   if (!show) return null;
   return <div className="mb-4 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">◆ SYNTHETIC test data is in use. Figures are not client results.</div>;
 }
+
+const REPORT_STATUS: Record<string, [string, string]> = {
+  uploaded: ["Queued", "info"], processing: ["Reading…", "info"], committed: ["Ready", "ok"], extracted: ["Needs attention", "warning"],
+  failed: ["Failed", "critical"], rejected: ["Not accepted", "critical"], duplicate: ["Duplicate", "warning"],
+};
+export function ReportStatus({ status }: { status: string }) {
+  const [label, tone] = REPORT_STATUS[status] || [status, "neutral"];
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
+export function Steps({ items }: { items: string[] }) {
+  return (
+    <ol className="mb-4 flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900">
+      {items.map((t, i) => <li key={i}><b>{i + 1}.</b> {t}</li>)}
+    </ol>
+  );
+}

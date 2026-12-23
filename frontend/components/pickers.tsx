@@ -1,8 +1,9 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useFetch } from "@/lib/hooks";
-import { stateLabel, type Json } from "@/lib/api";
-import { Field, Select } from "./ui";
+import { amt, stateLabel, type Json } from "@/lib/api";
+import { Empty, Field, Select } from "./ui";
 
 export function ClientPicker({ value, onChange, label = "Client" }: { value: number | ""; onChange: (v: number | "") => void; label?: string }) {
   const { data } = useFetch<Json[]>("/clients");
@@ -45,3 +46,37 @@ export function PortfolioChecks({ portfolios, selected, onChange, max = 3 }: { p
     </div>
   );
 }
+
+const CLIENT_KEY = "hanaky_client";
+/** The client chosen on one page stays selected on the others (for this browser tab). */
+export function useClientChoice(): [number | "", (v: number | "") => void] {
+  const [v, setV] = useState<number | "">("");
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get("client");
+    const s = q || sessionStorage.getItem(CLIENT_KEY);
+    if (s) setV(Number(s));
+  }, []);
+  const set = (x: number | "") => { setV(x); if (x) sessionStorage.setItem(CLIENT_KEY, String(x)); else sessionStorage.removeItem(CLIENT_KEY); };
+  return [v, set];
+}
+
+export function ReportChecks({ reports, selected, onChange, max }: { reports: Json[]; selected: number[]; onChange: (ids: number[]) => void; max?: number }) {
+  const ready = reports.filter((r) => r.usable);
+  if (!ready.length) return <Empty>No ready reports for this client yet. Upload reports on the <Link className="underline" href="/reports">Reports</Link> page first.</Empty>;
+  return (
+    <div className="space-y-1">
+      {ready.map((r) => {
+        const on = selected.includes(r.id);
+        const full = !on && max !== undefined && selected.length >= max;
+        return (
+          <label key={r.id} className={`flex items-center gap-2 text-sm rounded px-2 py-1 ${on ? "bg-sky-50" : ""} ${full ? "opacity-50" : "cursor-pointer"}`}>
+            <input type="checkbox" checked={on} disabled={full} onChange={() => onChange(on ? selected.filter((x) => x !== r.id) : [...selected, r.id])} />
+            <span className="font-medium">{r.filename}</span>
+            <span className="text-gray-500">· {r.bank || "bank not recognised"} · {r.period_end || "?"}{r.figures?.closing_value !== undefined ? ` · ${amt(r.figures.closing_value)} ${r.currency || ""}` : ""}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+

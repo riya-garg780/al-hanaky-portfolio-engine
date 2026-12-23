@@ -28,7 +28,7 @@ cd backend && pip install -r requirements-dev.txt
 ```
 
 ```bash
-cd backend && alembic upgrade head && SEED_ADMIN_EMAIL=admin@synthetic.example SEED_ADMIN_PASSWORD='Admin-Dev-Pass-2026' DEMO_PASSWORD='Synthetic-Demo-2026' python -m app.seed --demo
+cd backend && alembic upgrade head && SEED_ADMIN_EMAIL=admin@synthetic.example SEED_ADMIN_PASSWORD='Admin-Dev-Pass-2026' python -m app.seed
 ```
 
 ```bash
@@ -39,7 +39,7 @@ cd backend && uvicorn app.main:app --port 8000
 cd frontend && npm ci && npm run dev
 ```
 
-Open http://localhost:3000. Full instructions, including Docker Compose, are in [docs/installation.md](docs/installation.md).
+Open http://localhost:3000 and sign in as admin@synthetic.example / Admin-Dev-Pass-2026. The screens are Dashboard, Clients, Reports, Excel Automation and Portfolio Comparison (see the [user guide](docs/user-guide.md)). Full instructions, including Docker Compose, are in [docs/installation.md](docs/installation.md).
 
 ## Status
 

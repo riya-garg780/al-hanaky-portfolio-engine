@@ -3,6 +3,7 @@
 Usage:
     python -m app.seed                       # reference data + admin (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD)
     python -m app.seed --demo                # also synthetic demo users, client and portfolios (development only)
+    python -m app.seed --purge-synthetic     # remove the synthetic demo client, its data and the demo users' access
 """
 from __future__ import annotations
 
@@ -92,6 +93,7 @@ def seed_demo(db: Session, password: str) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true", help="Create SYNTHETIC demo users/client/portfolios (development only)")
+    ap.add_argument("--purge-synthetic", action="store_true", help="Delete the SYNTHETIC demo client and its data, deactivate demo users")
     ap.add_argument("--create-tables", action="store_true", help="Create tables directly (dev/test). Production uses Alembic.")
     a = ap.parse_args(argv)
     if a.create_tables:
@@ -105,6 +107,9 @@ def main(argv=None) -> int:
             print("admin user ensured:", email)
         elif not db.execute(select(User).where(User.role == "admin")).first():
             print("WARNING: no administrator exists. Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD and re-run.", file=sys.stderr)
+        if a.purge_synthetic:
+            from .services.simple import purge_synthetic
+            print("removed demo data:", purge_synthetic(db))
         if a.demo:
             dpw = os.getenv("DEMO_PASSWORD")
             if not dpw:
