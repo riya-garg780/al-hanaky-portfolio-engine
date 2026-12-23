@@ -52,3 +52,14 @@ services automatically (first start about 10 minutes; follow progress with `dock
 ready, open the **Ports** tab and click the globe icon next to port 3000 — the link looks like
 `https://<codespace-name>-3000.app.github.dev`. Sign in with the accounts above. The port is private to your GitHub
 account by default; keep it that way.
+
+## Automatic updates (Codespaces)
+
+New codespaces start `scripts/auto-update.sh` automatically. It checks GitHub every minute; when new changes are
+pushed to `main`, it pulls them and rebuilds the services (2–5 minutes), then you refresh the browser.
+
+- Switch it on in an existing codespace: `bash scripts/auto-update.sh --background`
+- See what it did: `tail -n 20 auto-update.log`
+- Switch it off: `bash scripts/auto-update.sh --stop`
+
+It only runs while the codespace is running. Anything pushed to `main` goes live without a separate check.

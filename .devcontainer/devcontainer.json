@@ -15,5 +15,5 @@
     }
   },
   "postCreateCommand": "cp -n .env.demo .env || true",
-  "postStartCommand": "bash scripts/start.sh"
+  "postStartCommand": "bash scripts/start.sh; bash scripts/auto-update.sh --background"
 }

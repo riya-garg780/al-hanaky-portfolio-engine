@@ -9,3 +9,5 @@ frontend/e2e/shots/
 dump.rdb
 *.zip
 start.log
+auto-update.log
+.auto-update.pid
