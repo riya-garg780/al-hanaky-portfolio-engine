@@ -278,3 +278,16 @@ def test_16_client_dashboard(api, H, client_id):
     assert len([p for p in ro["portfolios"] if p["status"] == "ok"]) == 3 and ro["recent_uploads"] == []
     # client isolation
     assert api.get(f"/api/clients/{client_id}/dashboard", headers=H["outsider"]).status_code in (403, 404)
+
+
+def test_17_client_code_generated_and_kept(api, H):
+    r = api.post("/api/clients", headers=H["admin"], json={"name": "Al Hanaky Test (SYNTHETIC)", "base_currency": "USD"})
+    assert r.status_code == 200, r.text
+    c = r.json()
+    assert c["code"] == "AL-HANAKY-TEST-SYNTH"
+    r2 = api.post("/api/clients", headers=H["admin"], json={"name": "Al Hanaky Test SYNTHETIC-extra name"})
+    assert r2.json()["code"] == "AL-HANAKY-TEST-SY-2"  # same first 20 characters: made unique, never a clash
+    api.put(f"/api/clients/{c['id']}", headers=H["admin"], json={"name": c["name"], "base_currency": "SAR", "aliases": ["Hanaky FO"]})
+    u = api.put(f"/api/clients/{c['id']}", headers=H["admin"], json={"name": c["name"], "base_currency": "SAR", "risk_profile": "moderate"}).json()
+    assert u["code"] == c["code"] and u["aliases"] == ["Hanaky FO"] and u["risk_profile"] == "moderate"
+    assert api.post("/api/clients", headers=H["admin"], json={"name": c["name"]}).status_code == 409

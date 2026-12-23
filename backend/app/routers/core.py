@@ -87,7 +87,7 @@ def update_manager(mid: int, body: ManagerIn, db: Session = Depends(get_db), use
 # ------------------------------------------------------------------ clients
 class ClientIn(BaseModel):
     name: str
-    code: str
+    code: str | None = None  # generated from the name when not given
     client_type: str = "family_office"
     base_currency: str = "USD"
     investment_objective: str | None = None
@@ -95,6 +95,16 @@ class ClientIn(BaseModel):
     brand_color: str = "#0B3D5C"
     aliases: list[str] = []
     is_active: bool = True
+
+
+def _client_code(db: Session, name: str) -> str:
+    import re
+    words = re.findall(r"[A-Za-z0-9]+", name.upper())
+    base = "-".join(words)[:20].strip("-") or "CLIENT"
+    code, n = base, 2
+    while db.execute(select(Client.id).where(Client.code == code)).first():
+        code, n = f"{base[:17]}-{n}", n + 1
+    return code
 
 
 def _client_out(db: Session, c: Client) -> dict:
@@ -114,8 +124,14 @@ def list_clients(db: Session = Depends(get_db), user: User = Depends(require("re
 
 @router.post("/clients")
 def create_client(body: ClientIn, request: Request, db: Session = Depends(get_db), user: User = Depends(require("upload"))):
-    if db.execute(select(Client).where((Client.name == body.name) | (Client.code == body.code))).scalars().first():
-        raise HTTPException(409, "Client name or code already exists")
+    body.name = body.name.strip()
+    if not body.name:
+        raise HTTPException(400, "Client name is required")
+    if db.execute(select(Client).where(Client.name == body.name)).scalars().first():
+        raise HTTPException(409, "A client with this name already exists")
+    if body.code and db.execute(select(Client).where(Client.code == body.code)).scalars().first():
+        raise HTTPException(409, "Client code already exists")
+    body.code = body.code or _client_code(db, body.name)
     c = Client(**body.model_dump())
     db.add(c)
     db.flush()
@@ -138,9 +154,12 @@ def get_client(cid: int, db: Session = Depends(get_db), user: User = Depends(req
 def update_client(cid: int, body: ClientIn, request: Request, db: Session = Depends(get_db), user: User = Depends(require("manage_clients"))):
     c = get_or_404(db, Client, cid)
     before = to_dict(c)
-    for k, v in body.model_dump().items():
+    changes = body.model_dump(exclude_unset=True)  # fields the form no longer shows (code, aliases) keep their values
+    if not changes.get("code"):
+        changes.pop("code", None)
+    for k, v in changes.items():
         setattr(c, k, v)
-    audit(db, user.id, "client.updated", "client", c.id, client_id=c.id, details={"before": before, "after": body.model_dump()},
+    audit(db, user.id, "client.updated", "client", c.id, client_id=c.id, details={"before": before, "after": changes},
           ip=client_ip(request))
     db.commit()
     return _client_out(db, c)
