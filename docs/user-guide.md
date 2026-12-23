@@ -23,6 +23,22 @@ Each reporting period for a client is a **reporting package** that moves through
 A reviewer can **Reject / revise** at any stage with a comment, returning the package to an earlier state. Published
 packages are frozen: values, exceptions and outputs can no longer change.
 
+## Client Dashboard
+
+**Client Dashboard** (left menu) shows one client at a time: choose the client at the top, or link to it directly with
+`/client-dashboard?client=<id>`. It shows:
+
+- total value in the client's base currency: the sum of each portfolio's latest reviewed closing value. Other currencies are
+  converted with approved FX rates; a portfolio without an approved rate is shown in its own currency and left out of the
+  total, with a note saying so
+- a portfolio table (manager, account, value, reported return, income, fees, as-of date, assigned benchmark, data status)
+- value by portfolio, asset allocation (whole client weighted by value, and per portfolio), and cumulative return from the
+  monthly returns each manager reported
+- largest holdings with their source file, reporting packages, generated outputs, insights and recent uploads
+
+Only committed (reviewed) figures appear; nothing is estimated. Read-only users see figures only from published packages,
+only published outputs and approved insights, and no uploads.
+
 ## 1. Report Upload
 
 1. Pick the client and a reporting package (or create one with the period start and end).

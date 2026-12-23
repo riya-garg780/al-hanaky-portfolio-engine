@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 
 const NAV = [
-  ["/", "Dashboard"], ["/clients", "Client Management"], ["/portfolios", "Portfolio Management"], ["/upload", "Report Upload"],
+  ["/", "Dashboard"], ["/client-dashboard", "Client Dashboard"], ["/clients", "Client Management"], ["/portfolios", "Portfolio Management"], ["/upload", "Report Upload"],
   ["/review", "Data Extraction & Review"], ["/excel", "Excel Automation"], ["/compare", "Portfolio Comparison"],
   ["/benchmarks", "Benchmark Analysis"], ["/insights", "AI Investment Insights"], ["/presentations", "PowerPoint Generator"],
   ["/reports", "Reports & Downloads"], ["/admin", "Administration"],

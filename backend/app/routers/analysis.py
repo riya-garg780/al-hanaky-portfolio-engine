@@ -628,3 +628,98 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require("read"
             "awaiting_review": [{"id": p.id, "name": p.name, "client_name": names.get(p.client_id), "status": p.status} for p in awaiting],
             "processing_status": by_status, "package_status": pkg_status, "open_exceptions": exceptions,
             "recent_outputs": [{**to_dict(g, exclude={"storage_key", "meta"}), "client_name": names.get(g.client_id)} for g in outputs]}
+
+
+# ------------------------------------------------------------------ client dashboard
+@router.get("/clients/{cid}/dashboard")
+def client_dashboard(cid: int, db: Session = Depends(get_db), user: User = Depends(require("read"))):
+    """One client's position: portfolios with their latest approved figures, totals in the client's base currency,
+    workflow, issues and outputs. Figures come only from committed (reviewed) reports; read-only users see only
+    figures whose report belongs to a published package. Nothing is estimated: missing data is reported as missing."""
+    ensure_client_access(db, user, cid)
+    client = get_or_404(db, Client, cid, user)
+    base = client.base_currency
+    pkgs = db.execute(select(ReportingPackage).where(ReportingPackage.client_id == cid)
+                      .order_by(ReportingPackage.created_at.desc())).scalars().all()
+    pkg_by_id = {p.id: p for p in pkgs}
+    rows, notes = [], []
+    total, total_complete, alloc_values = 0.0, True, {}
+    for port in db.execute(select(Portfolio).where(Portfolio.client_id == cid, Portfolio.is_active.is_(True))
+                           .order_by(Portfolio.name)).scalars():
+        row = {"id": port.id, "name": port.name, "account": port.account_number, "currency": port.base_currency,
+               "manager": port.manager.name if port.manager else None, "status": "no_data", "message": None}
+        a = db.execute(select(BenchmarkAssignment).where(BenchmarkAssignment.portfolio_id == port.id,
+                                                         BenchmarkAssignment.status.in_(["approved", "overridden"]))
+                       .order_by(BenchmarkAssignment.id.desc())).scalars().first()
+        row["benchmark"] = a.benchmark.name if a else None
+        snap = None
+        try:
+            snap = analytics.snapshot(db, port.id, None, base)
+        except analytics.AnalyticsError as exc:
+            msg = str(exc)
+            if "FX" in msg or "rate" in msg.lower():
+                try:  # show the portfolio in its own currency; it just cannot be added to the client total
+                    snap = analytics.snapshot(db, port.id, None, None)
+                    row["message"] = f"Shown in {snap['performance']['currency_local']}: no approved {snap['performance']['currency_local']}->{base} FX rate, so it is excluded from the total"
+                    total_complete = False
+                except analytics.AnalyticsError as exc2:
+                    row["message"] = str(exc2)
+            else:
+                row["message"] = "No reviewed data yet — upload and approve a report for this portfolio"
+        if snap:
+            rep = db.get(UploadedReport, snap["source"]["report_id"])
+            pkg = pkg_by_id.get(rep.package_id) if rep and rep.package_id else None
+            if user.role == "readonly" and (not pkg or pkg.status != "published"):
+                row["message"] = "Figures not yet published"
+                rows.append(row)
+                continue
+            perf = snap["performance"]
+            row.update({"status": "ok", "value": perf["total_value"], "value_currency": perf["currency_base"],
+                        "value_local": perf["total_value_local"], "local_currency": perf["currency_local"],
+                        "period_start": perf["period_start"], "period_end": perf["period_end"],
+                        "return_reported": perf["twr_reported"], "return_basis": perf.get("return_methodology_reported"),
+                        "income": perf["investment_income"], "fees": perf["fees"], "allocation": snap["allocation"],
+                        "monthly_returns": snap["monthly_returns"], "top_holdings": snap["top_holdings"][:5],
+                        "source_file": snap["source"]["filename"], "is_synthetic": snap["source"]["is_synthetic"],
+                        "package": {"id": pkg.id, "name": pkg.name, "status": pkg.status} if pkg else None,
+                        "limitations": snap["limitations"]})
+            if perf["currency_base"] == base and perf["total_value"] is not None:
+                total += perf["total_value"]
+                for k, w in (snap["allocation"] or {}).items():
+                    alloc_values[k] = alloc_values.get(k, 0.0) + (w or 0) * perf["total_value"]
+            elif perf["total_value"] is None:
+                total_complete = False
+        else:
+            total_complete = False
+        rows.append(row)
+    with_data = [r for r in rows if r["status"] == "ok"]
+    periods = sorted({r["period_end"] for r in with_data if r.get("period_end")})
+    if len(periods) > 1:
+        notes.append(f"Portfolios are reported to different dates ({', '.join(periods)}); the total adds the latest value of each.")
+    if not total_complete and with_data:
+        notes.append("The total excludes portfolios without reviewed data or without an approved FX rate.")
+    combined_alloc = {k: v / total for k, v in alloc_values.items()} if total else {}
+    exc_rows = dict(db.execute(select(ReconciliationException.severity, func.count())
+                               .outerjoin(UploadedReport, ReconciliationException.report_id == UploadedReport.id)
+                               .outerjoin(ReportingPackage, ReconciliationException.package_id == ReportingPackage.id)
+                               .where(ReconciliationException.status == "open",
+                                      (UploadedReport.client_id == cid) | (ReportingPackage.client_id == cid))
+                               .group_by(ReconciliationException.severity)).all())
+    outs_q = select(GeneratedReport).where(GeneratedReport.client_id == cid).order_by(GeneratedReport.created_at.desc()).limit(10)
+    outputs = [to_dict(g, exclude={"storage_key", "meta"}) for g in db.execute(outs_q).scalars()
+               if user.role != "readonly" or g.status == "published"]
+    uploads = [to_dict(r, exclude={"storage_key", "detected"}) for r in db.execute(
+        select(UploadedReport).where(UploadedReport.client_id == cid).order_by(UploadedReport.created_at.desc()).limit(8)).scalars()] \
+        if user.role != "readonly" else []
+    ins = [{"id": i.id, "question": i.question, "status": i.status, "created_at": i.created_at.isoformat() if i.created_at else None}
+           for i in db.execute(select(AIInsight).where(AIInsight.client_id == cid).order_by(AIInsight.id.desc()).limit(5)).scalars()
+           if user.role != "readonly" or i.status == "approved"]
+    return _jsonable({
+        "client": to_dict(client, exclude={"brand_logo_key"}), "base_currency": base,
+        "totals": {"value": total if with_data else None, "complete": total_complete, "portfolios": len(rows),
+                   "portfolios_with_data": len(with_data), "allocation": combined_alloc},
+        "portfolios": rows, "notes": notes,
+        "packages": [{"id": p.id, "name": p.name, "status": p.status,
+                      "period": f"{p.period.start_date} → {p.period.end_date}" if p.period else None} for p in pkgs[:10]],
+        "open_exceptions": exc_rows, "recent_outputs": outputs, "recent_uploads": uploads, "insights": ins,
+    })

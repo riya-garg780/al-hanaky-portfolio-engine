@@ -258,3 +258,23 @@ def test_15_template_run_exceptions_are_explained(api, H):
     # only gross returns are missing (JPM and Barclays report net only): cells cleared, never estimated
     assert serious and all(e["check_code"] == "value_missing" and "Gross" in e["message"] and "not estimated" in e["message"] for e in serious)
     assert not run["validation"]["structure"]["issues"] and not run["validation"]["template_checks"]
+
+
+def test_16_client_dashboard(api, H, client_id):
+    d = _ok(api.get(f"/api/clients/{client_id}/dashboard", headers=H["analyst"]))
+    assert d["base_currency"] == "USD"
+    ports = {p["name"]: p for p in d["portfolios"]}
+    with_data = [p for p in d["portfolios"] if p["status"] == "ok"]
+    assert len(with_data) == 3, d["portfolios"]
+    # SAR portfolio converted with the approved FX rate; the total is the sum of converted values, nothing estimated
+    assert ports["Barclays GCC Income"]["value_currency"] == "USD" and ports["Barclays GCC Income"]["local_currency"] == "SAR"
+    assert abs(d["totals"]["value"] - sum(p["value"] for p in with_data)) < 0.01
+    assert d["totals"]["complete"] is True
+    assert abs(sum(d["totals"]["allocation"].values()) - 1) < 0.02
+    assert all(p["is_synthetic"] for p in with_data)
+    assert d["packages"] and d["packages"][0]["status"] == "published"
+    # read-only users see the figures because the package is published, but no raw uploads
+    ro = _ok(api.get(f"/api/clients/{client_id}/dashboard", headers=H["readonly"]))
+    assert len([p for p in ro["portfolios"] if p["status"] == "ok"]) == 3 and ro["recent_uploads"] == []
+    # client isolation
+    assert api.get(f"/api/clients/{client_id}/dashboard", headers=H["outsider"]).status_code in (403, 404)
