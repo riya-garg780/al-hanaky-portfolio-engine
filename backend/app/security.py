@@ -107,7 +107,7 @@ def require(action: str):
 
 def accessible_client_ids(db: Session, user: User) -> set[int] | None:
     """None means unrestricted (administrators)."""
-    if user.role == "admin":
+    if user.role == "admin" or user.all_clients:
         return None
     rows = db.execute(select(UserClientAccess.client_id).where(UserClientAccess.user_id == user.id)).scalars()
     return set(rows)

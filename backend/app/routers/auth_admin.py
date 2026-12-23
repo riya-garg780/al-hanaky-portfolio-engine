@@ -66,6 +66,47 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     return {"access_token": create_token(user), "token_type": "bearer", "user": _user_out(db, user)}
 
 
+class RegisterIn(BaseModel):
+    full_name: str
+    email: EmailStr
+    password: str
+
+
+def _setting(db: Session, key: str, default):
+    row = db.get(PlatformSetting, key)
+    return default if row is None or row.value is None else row.value
+
+
+@router.get("/auth/signup-info")
+def signup_info(db: Session = Depends(get_db)):
+    domains = [d.strip().lstrip("@").lower() for d in str(_setting(db, "signup.email_domains", "")).split(",") if d.strip()]
+    return {"enabled": bool(_setting(db, "signup.enabled", True)), "email_domains": domains}
+
+
+@router.post("/auth/register")
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    """Anyone can create their own account (unless switched off); it can work with every client but not administer."""
+    info = signup_info(db)
+    if not info["enabled"]:
+        raise HTTPException(403, "Creating accounts is switched off — ask an administrator for an account")
+    email = body.email.lower().strip()
+    if info["email_domains"] and email.rsplit("@", 1)[-1] not in info["email_domains"]:
+        raise HTTPException(403, "Use your work email address (" + ", ".join("@" + d for d in info["email_domains"]) + ")")
+    if not body.full_name.strip():
+        raise HTTPException(400, "Enter your name")
+    if db.execute(select(User).where(func.lower(User.email) == email)).scalars().first():
+        raise HTTPException(409, "An account with this email already exists — sign in instead")
+    validate_password_strength(body.password)
+    u = User(email=email, full_name=body.full_name.strip()[:255], role="analyst", all_clients=True,
+             password_hash=hash_password(body.password), is_active=True, last_login_at=dt.datetime.now(dt.timezone.utc))
+    db.add(u)
+    db.flush()
+    audit(db, u.id, "user.registered", "user", u.id, ip=client_ip(request))
+    db.commit()
+    db.refresh(u)
+    return {"access_token": create_token(u), "token_type": "bearer", "user": _user_out(db, u)}
+
+
 def _user_out(db: Session, u: User) -> dict:
     d = to_dict(u)
     d["client_ids"] = [a.client_id for a in u.client_access]
@@ -102,6 +143,7 @@ class UserIn(BaseModel):
     password: str | None = None
     client_ids: list[int] = []
     is_active: bool = True
+    all_clients: bool = False
 
 
 @router.get("/admin/users")
@@ -118,7 +160,8 @@ def create_user(body: UserIn, request: Request, db: Session = Depends(get_db), u
     if not body.password:
         raise HTTPException(400, "Password required")
     validate_password_strength(body.password)
-    u = User(email=body.email.lower(), full_name=body.full_name, role=body.role, password_hash=hash_password(body.password), is_active=body.is_active)
+    u = User(email=body.email.lower(), full_name=body.full_name, role=body.role, password_hash=hash_password(body.password), is_active=body.is_active,
+             all_clients=body.all_clients)
     db.add(u)
     db.flush()
     for cid in body.client_ids:
@@ -137,7 +180,7 @@ def update_user(uid: int, body: UserIn, request: Request, db: Session = Depends(
     if u.id == user.id and (body.role != "admin" or not body.is_active):
         raise HTTPException(400, "You cannot remove your own administrator access")
     before = {"role": u.role, "active": u.is_active, "clients": [a.client_id for a in u.client_access]}
-    u.full_name, u.role, u.is_active = body.full_name, body.role, body.is_active
+    u.full_name, u.role, u.is_active, u.all_clients = body.full_name, body.role, body.is_active, body.all_clients
     if body.password:
         validate_password_strength(body.password)
         u.password_hash = hash_password(body.password)
@@ -162,7 +205,7 @@ def permissions(user: User = Depends(get_current_user)):
 @router.get("/admin/settings")
 def get_settings_api(db: Session = Depends(get_db), user: User = Depends(require("manage_platform"))):
     vals = dict(DEFAULT_SETTINGS)
-    vals.update({"retention.days": None, "upload.max_mb": None})
+    vals.update({"retention.days": None, "upload.max_mb": None, "signup.enabled": True, "signup.email_domains": ""})
     for s in db.execute(select(PlatformSetting)).scalars():
         vals[s.key] = s.value
     return {"settings": vals, "ai_status": provider_status(db)}
@@ -173,7 +216,8 @@ class SettingsIn(BaseModel):
 
 
 ALLOWED_SETTINGS = {"ai.enabled": bool, "ai.provider": str, "ai.allow_client_data": bool, "ai.allow_mapping_suggestions": bool,
-                    "ai.effort": str, "retention.days": int, "upload.max_mb": int}
+                    "ai.effort": str, "retention.days": int, "upload.max_mb": int,
+                    "signup.enabled": bool, "signup.email_domains": str}
 
 
 @router.put("/admin/settings")

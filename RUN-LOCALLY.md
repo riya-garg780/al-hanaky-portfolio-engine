@@ -13,13 +13,16 @@ You need **Docker Desktop** (Windows or macOS) or Docker Engine with the Compose
 
 ## Sign in
 
-| Email | Password |
-|---|---|
-| admin@synthetic.example | Admin-Dev-Pass-2026 |
+Everyone can create their own account: on the sign-in page click **Create an account** and enter your name, email
+and a password (at least 10 characters, with letters and numbers). New accounts can work with all clients;
+only the administrator can delete clients and manage users.
 
-(Values from `.env`: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. More users can be added under **Administration**.)
-Earlier versions created a SYNTHETIC demo client (with Barclays, J.P. Morgan and Citi portfolios) and demo users;
-these are removed automatically at start-up.
+Administrator: admin@synthetic.example / Admin-Dev-Pass-2026 (from `.env`: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`).
+Under **Administration → Users & access → Creating accounts** the administrator can limit sign-up to the
+company's email domain, or switch sign-up off.
+
+Earlier versions created a SYNTHETIC demo client and demo users (analyst@, reviewer@, readonly@synthetic.example);
+these are deleted automatically at start-up.
 
 ## How the platform works
 

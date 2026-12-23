@@ -33,7 +33,7 @@ function Users() {
   const users = useFetch<Json[]>("/admin/users");
   const { data: clients } = useFetch<Json[]>("/clients");
   const { data: perms } = useFetch<Json>("/admin/permissions");
-  const blank = { email: "", full_name: "", role: "analyst", password: "", client_ids: [] as number[], is_active: true };
+  const blank = { email: "", full_name: "", role: "analyst", password: "", client_ids: [] as number[], is_active: true, all_clients: true };
   const [f, setF] = useState<Json>(blank);
   const [editing, setEditing] = useState<number | null>(null);
   const { busy, msg, run } = useAction();
@@ -49,7 +49,7 @@ function Users() {
         <Card title="Users" className="lg:col-span-2">
           <Table rows={users.data} cols={[
             { key: "full_name", label: "Name" }, { key: "email", label: "Email" }, { key: "role", label: "Role", render: (u) => <Badge tone="neutral">{u.role}</Badge> },
-            { key: "clients", label: "Client access", render: (u) => u.role === "admin" ? "all" : (u.client_ids || []).map((id: number) => clients?.find((c) => c.id === id)?.code || id).join(", ") || "none" },
+            { key: "clients", label: "Client access", render: (u) => u.role === "admin" || u.all_clients ? "all" : (u.client_ids || []).map((id: number) => clients?.find((c) => c.id === id)?.code || id).join(", ") || "none" },
             { key: "is_active", label: "Status", render: (u) => u.is_active ? (u.failed_logins >= 5 ? <Badge tone="critical">locked</Badge> : <Badge tone="ok">active</Badge>) : <Badge>inactive</Badge> },
             { key: "last_login_at", label: "Last login", render: (u) => u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "—" },
             { key: "e", label: "", render: (u) => <Button size="sm" variant="secondary" onClick={() => { setEditing(u.id); setF({ ...u, password: "", client_ids: u.client_ids || [] }); }}>Edit</Button> },
@@ -60,23 +60,44 @@ function Users() {
             <Field label="Full name"><Input value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
             <Field label="Email"><Input type="email" value={f.email} disabled={!!editing} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
             <Field label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} options={(perms?.roles || []).map((r: string) => ({ value: r, label: r }))} /></Field>
-            <Field label={editing ? "New password (leave blank to keep; also unlocks)" : "Password"} hint="≥10 characters with upper, lower case and a digit"><Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
-            <Field label="Client access">
+            <Field label={editing ? "New password (leave blank to keep; also unlocks)" : "Password"} hint="At least 10 characters, with letters and numbers"><Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+            <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!f.all_clients} onChange={(e) => setF({ ...f, all_clients: e.target.checked })} />Can work with all clients</label>
+            {!f.all_clients && f.role !== "admin" && <Field label="Client access">
               <div className="max-h-32 overflow-auto border rounded p-2 space-y-1">{(clients || []).map((c) => (
                 <label key={c.id} className="flex gap-2 text-sm font-normal"><input type="checkbox" checked={f.client_ids.includes(c.id)} onChange={() => setF({ ...f, client_ids: f.client_ids.includes(c.id) ? f.client_ids.filter((x: number) => x !== c.id) : [...f.client_ids, c.id] })} />{c.name}</label>))}</div>
-            </Field>
+            </Field>}
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} />Active</label>
             <div className="flex gap-2"><Button disabled={busy || !f.email || !f.full_name} onClick={save}>Save</Button>{editing && <Button variant="secondary" onClick={() => { setEditing(null); setF(blank); }}>Cancel</Button>}</div>
           </div>
         </Card>
       </div>
+      <SignupSettings />
       {perms && (
-        <Card title="Permission matrix">
+        <details className="mt-4"><summary className="cursor-pointer text-sm text-gray-600">What each role can do</summary><Card title="Permission matrix">
           <table className="data"><thead><tr><th>Action</th>{perms.roles.map((r: string) => <th key={r} className="text-center">{r}</th>)}</tr></thead>
             <tbody>{Object.entries(perms.matrix).map(([a, roles]) => <tr key={a}><td>{a.replace(/_/g, " ")}</td>{perms.roles.map((r: string) => <td key={r} className="text-center">{(roles as string[]).includes(r) ? "✓" : ""}</td>)}</tr>)}</tbody></table>
-        </Card>
+        </Card></details>
       )}
     </>
+  );
+}
+
+function SignupSettings() {
+  const s = useFetch<Json>("/admin/settings");
+  const { busy, msg, run } = useAction();
+  if (!s.data) return null;
+  const v = s.data.settings;
+  const put = (patch: Json) => run(async () => { s.setData(await api.put("/admin/settings", { settings: patch })); }, "Saved");
+  return (
+    <Card title="Creating accounts">
+      <Msg msg={msg} />
+      <div className="space-y-3 text-sm max-w-xl">
+        <label className="flex gap-2"><input type="checkbox" checked={!!v["signup.enabled"]} disabled={busy} onChange={(e) => put({ "signup.enabled": e.target.checked })} />
+          People can create their own account from the sign-in page (they can work with all clients; only administrators can delete clients or manage users)</label>
+        <Field label="Only allow these email domains" hint="e.g. yourcompany.com — separate several with commas. Leave empty to allow any email address.">
+          <Input defaultValue={v["signup.email_domains"] ?? ""} onBlur={(e) => put({ "signup.email_domains": e.target.value.trim() })} placeholder="yourcompany.com" /></Field>
+      </div>
+    </Card>
   );
 }
 

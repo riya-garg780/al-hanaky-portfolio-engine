@@ -4,6 +4,12 @@ The platform has five screens, in the order you use them: **Dashboard → Client
 Portfolio Comparison**. Administrators also see **Administration** (users, settings, audit log; see the
 [admin guide](admin-guide.md)). A client chosen on one screen stays selected on the others.
 
+## Signing in
+
+Click **Create an account** on the sign-in page to make your own account (name, email, password). Your account can
+work with every client. Administrators can limit sign-up to the company email domain or switch it off
+(**Administration → Users & access**), and can create accounts for others there.
+
 ## Dashboard
 
 Shown after sign-in:

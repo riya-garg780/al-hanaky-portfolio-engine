@@ -48,6 +48,7 @@ class User(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="analyst")  # admin|analyst|reviewer|readonly
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    all_clients: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # sees every client
     last_login_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True))
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     client_access: Mapped[list["UserClientAccess"]] = relationship(back_populates="user", cascade="all, delete-orphan")

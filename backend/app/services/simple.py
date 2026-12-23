@@ -212,6 +212,22 @@ def delete_stored_files(db: Session) -> None:
             pass
 
 
+def delete_users(db: Session, ids: set[int]) -> None:
+    """Remove user accounts. Records they made stay; their user link is cleared (the audit log keeps the event)."""
+    for t in Base.metadata.sorted_tables:
+        for col in t.columns:
+            if t.name != "users" and any(fk.column.table.name == "users" for fk in col.foreign_keys):
+                if t.name == "user_client_access":
+                    db.execute(delete(t).where(col.in_(ids)))
+                elif col.nullable:
+                    db.execute(update(t).where(col.in_(ids)).values({col.name: None}))
+                else:
+                    db.execute(delete(t).where(col.in_(ids)))
+    users = Base.metadata.tables["users"]
+    db.execute(delete(users).where(users.c.id.in_(ids)))
+    db.flush()
+
+
 def purge_synthetic(db: Session) -> dict:
     """Remove the artificial demo client(s) and their data, demo users' access, and empty leftover accounts."""
     out = {}
@@ -220,9 +236,11 @@ def purge_synthetic(db: Session) -> dict:
         out["clients"] = len(ids)
         cascade_delete(db, "clients", ids)
     from ..models import User
-    for u in db.execute(select(User).where(User.email.in_(["analyst@synthetic.example", "reviewer@synthetic.example",
-                                                           "readonly@synthetic.example"]))).scalars():
-        u.is_active = False
+    demo = set(db.execute(select(User.id).where(User.email.in_(["analyst@synthetic.example", "reviewer@synthetic.example",
+                                                                "readonly@synthetic.example"]))).scalars())
+    if demo:
+        out["demo_users"] = len(demo)
+        delete_users(db, demo)
     empty = set(db.execute(select(Portfolio.id).where(~Portfolio.id.in_(select(UploadedReport.portfolio_id).where(
         UploadedReport.portfolio_id.is_not(None))))).scalars())
     if empty:
